@@ -9,43 +9,78 @@ function Write-NoPIcon {
     $bitmap = [Drawing.Bitmap]::new($Size * 4, $Size * 4)
     $graphics = [Drawing.Graphics]::FromImage($bitmap)
     $tile = [Drawing.Drawing2D.GraphicsPath]::new()
-    $letter = [Drawing.Drawing2D.GraphicsPath]::new()
-    $play = [Drawing.Drawing2D.GraphicsPath]::new()
-    $background = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#111A2D'))
-    $white = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#F5FAFF'))
-    $pen = [Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#51E6C1'), 9)
-    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
-    $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-    $pen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+    $letterN = [Drawing.Drawing2D.GraphicsPath]::new()
+    $letterO = [Drawing.Drawing2D.GraphicsPath]::new()
+    $letterP = [Drawing.Drawing2D.GraphicsPath]::new()
+    $background = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#4737B8'))
+    $white = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#FFF9F2'))
+    $mint = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#5DE2A7'))
     try {
         $graphics.Clear([Drawing.Color]::Transparent)
         $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $graphics.ScaleTransform(($Size * 4 / 72), ($Size * 4 / 72))
+        $graphics.ScaleTransform(($Size * 4 / 108), ($Size * 4 / 108))
         if ($Round) {
-            $tile.AddEllipse(0, 0, 72, 72)
+            $tile.AddEllipse(0, 0, 108, 108)
         } else {
-            $tile.AddArc(0, 0, 32, 32, 180, 90)
-            $tile.AddArc(40, 0, 32, 32, 270, 90)
-            $tile.AddArc(40, 40, 32, 32, 0, 90)
-            $tile.AddArc(0, 40, 32, 32, 90, 90)
+            $tile.AddArc(0, 0, 48, 48, 180, 90)
+            $tile.AddArc(60, 0, 48, 48, 270, 90)
+            $tile.AddArc(60, 60, 48, 48, 0, 90)
+            $tile.AddArc(0, 60, 48, 48, 90, 90)
             $tile.CloseFigure()
         }
         $graphics.FillPath($background, $tile)
-        $graphics.TranslateTransform(-18, -18)
-        $graphics.TranslateTransform(54, 54)
-        $graphics.ScaleTransform(0.94, 0.94)
-        $graphics.TranslateTransform(-54, -54)
-        $letter.AddLines([Drawing.PointF[]]@(
-            [Drawing.PointF]::new(30, 72), [Drawing.PointF]::new(30, 36),
-            [Drawing.PointF]::new(58, 72), [Drawing.PointF]::new(58, 36)))
-        $graphics.DrawPath($pen, $letter)
-        $play.AddBezier(69.8, 43.2, 68.7, 42.4, 67.5, 43.1, 67.5, 44.4)
-        $play.AddLine(67.5, 44.4, 67.5, 63.6)
-        $play.AddBezier(67.5, 63.6, 67.5, 64.9, 68.7, 65.6, 69.8, 64.8)
-        $play.AddLine(69.8, 64.8, 81.9, 55.3)
-        $play.AddBezier(81.9, 55.3, 82.8, 54.6, 82.8, 53.4, 81.9, 52.7)
-        $play.CloseFigure()
-        $graphics.FillPath($white, $play)
+
+        $letterN.AddLines([Drawing.PointF[]]@(
+            [Drawing.PointF]::new(12, 78), [Drawing.PointF]::new(12, 30),
+            [Drawing.PointF]::new(22, 30), [Drawing.PointF]::new(42, 60),
+            [Drawing.PointF]::new(42, 30), [Drawing.PointF]::new(52, 30),
+            [Drawing.PointF]::new(52, 78), [Drawing.PointF]::new(42, 78),
+            [Drawing.PointF]::new(22, 48), [Drawing.PointF]::new(22, 78)))
+        $letterN.CloseFigure()
+        $graphics.FillPath($white, $letterN)
+
+        $letterO.StartFigure()
+        $letterO.AddBezier(64, 43, 72, 43, 76, 49, 76, 58)
+        $letterO.AddLine(76, 58, 76, 63)
+        $letterO.AddBezier(76, 63, 76, 72, 72, 78, 64, 78)
+        $letterO.AddBezier(64, 78, 56, 78, 52, 72, 52, 63)
+        $letterO.AddLine(52, 63, 52, 58)
+        $letterO.AddBezier(52, 58, 52, 49, 56, 43, 64, 43)
+        $letterO.CloseFigure()
+        $graphics.FillPath($mint, $letterO)
+        $letterO.Reset()
+        $letterO.StartFigure()
+        $letterO.AddBezier(64, 52, 62, 52, 61, 54, 61, 58)
+        $letterO.AddLine(61, 58, 61, 63)
+        $letterO.AddBezier(61, 63, 61, 67, 62, 69, 64, 69)
+        $letterO.AddBezier(64, 69, 66, 69, 67, 67, 67, 63)
+        $letterO.AddLine(67, 63, 67, 58)
+        $letterO.AddBezier(67, 58, 67, 54, 66, 52, 64, 52)
+        $letterO.CloseFigure()
+        $graphics.FillPath($background, $letterO)
+
+        $letterP.StartFigure()
+        $letterP.AddLines([Drawing.PointF[]]@(
+            [Drawing.PointF]::new(79, 78), [Drawing.PointF]::new(79, 30),
+            [Drawing.PointF]::new(91, 30)))
+        $letterP.AddBezier(91, 30, 100, 30, 104, 35, 104, 45)
+        $letterP.AddBezier(104, 45, 104, 55, 99, 60, 91, 60)
+        $letterP.AddLines([Drawing.PointF[]]@(
+            [Drawing.PointF]::new(91, 60), [Drawing.PointF]::new(88, 60),
+            [Drawing.PointF]::new(88, 78), [Drawing.PointF]::new(79, 78)))
+        $letterP.CloseFigure()
+        $graphics.FillPath($white, $letterP)
+        $letterP.Reset()
+        $letterP.StartFigure()
+        $letterP.AddLines([Drawing.PointF[]]@(
+            [Drawing.PointF]::new(88, 40), [Drawing.PointF]::new(91, 40)))
+        $letterP.AddBezier(91, 40, 94, 40, 96, 42, 96, 45)
+        $letterP.AddBezier(96, 45, 96, 49, 94, 50, 91, 50)
+        $letterP.AddLines([Drawing.PointF[]]@(
+            [Drawing.PointF]::new(91, 50), [Drawing.PointF]::new(88, 50),
+            [Drawing.PointF]::new(88, 40)))
+        $letterP.CloseFigure()
+        $graphics.FillPath($background, $letterP)
 
         $output = [Drawing.Bitmap]::new($Size, $Size)
         $downscale = [Drawing.Graphics]::FromImage($output)
@@ -60,11 +95,12 @@ function Write-NoPIcon {
             $output.Dispose()
         }
     } finally {
-        $pen.Dispose()
+        $mint.Dispose()
         $white.Dispose()
         $background.Dispose()
-        $play.Dispose()
-        $letter.Dispose()
+        $letterP.Dispose()
+        $letterO.Dispose()
+        $letterN.Dispose()
         $tile.Dispose()
         $graphics.Dispose()
         $bitmap.Dispose()

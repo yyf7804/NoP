@@ -49,4 +49,4 @@ sh gradlew :app:assembleDebug
 
 当前目标应用为红果短剧 `com.phoenix.read`，模块使用现代 Xposed API 102，最低支持 Android 8.0。
 
-`1.0.0` 为红果短剧模块的首个公开版本，保留从已发布 NoP 版本直接覆盖升级的兼容性。
+`1.0.0` 是红果短剧模块的首个公开版本。`1.0.1` 更新了 NoP 图标，保留从已发布 NoP 版本直接覆盖升级的兼容性。

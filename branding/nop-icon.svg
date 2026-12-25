@@ -1,8 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 72 72">
-  <title>NoP app icon</title>
-  <rect width="72" height="72" rx="16" fill="#111A2D"/>
-  <g transform="translate(-18 -18) translate(54 54) scale(.94) translate(-54 -54)">
-    <path d="M30 72V36L58 72V36" fill="none" stroke="#51E6C1" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M69.8 43.2C68.7 42.4 67.5 43.1 67.5 44.4V63.6C67.5 64.9 68.7 65.6 69.8 64.8L81.9 55.3C82.8 54.6 82.8 53.4 81.9 52.7Z" fill="#F5FAFF"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 108 108">
+  <title>NoP wordmark icon</title>
+  <rect width="108" height="108" rx="24" fill="#4737B8"/>
+  <path d="M12 78V30h10l20 30V30h10v48H42L22 48v30Z" fill="#FFF9F2"/>
+  <path d="M64 43c8 0 12 6 12 15v5c0 9-4 15-12 15s-12-6-12-15v-5c0-9 4-15 12-15Zm0 9c-2 0-3 2-3 6v5c0 4 1 6 3 6s3-2 3-6v-5c0-4-1-6-3-6Z" fill="#5DE2A7" fill-rule="evenodd"/>
+  <path d="M79 78V30h12c9 0 13 5 13 15s-5 15-13 15h-2v18Zm10-28c3 0 5-1 5-5s-2-5-5-5h-2v10Z" fill="#FFF9F2" fill-rule="evenodd"/>
 </svg>
