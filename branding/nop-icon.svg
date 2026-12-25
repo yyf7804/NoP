@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 72 72">
+  <title>NoP app icon</title>
+  <rect width="72" height="72" rx="16" fill="#111A2D"/>
+  <g transform="translate(-18 -18) translate(54 54) scale(.94) translate(-54 -54)">
+    <path d="M30 72V36L58 72V36" fill="none" stroke="#51E6C1" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M69.8 43.2C68.7 42.4 67.5 43.1 67.5 44.4V63.6C67.5 64.9 68.7 65.6 69.8 64.8L81.9 55.3C82.8 54.6 82.8 53.4 81.9 52.7Z" fill="#F5FAFF"/>
+  </g>
+</svg>

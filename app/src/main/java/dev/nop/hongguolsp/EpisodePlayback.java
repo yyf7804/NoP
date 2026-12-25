@@ -1,0 +1,172 @@
+package dev.nop.hongguolsp;
+
+import android.app.Activity;
+import android.graphics.Rect;
+import android.os.Looper;
+import android.view.View;
+
+import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+import io.github.libxposed.api.XposedInterface;
+
+/** Bridge to the shared portrait/landscape episode adapter in Hongguo 7.4.7.32. */
+final class EpisodePlayback {
+    private static final String ADAPTER =
+            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.a";
+    private static final Set<Class<?>> INSTALLED =
+            Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>());
+    // A pager can be bound and already playing before Activity.onResume, including on rotation.
+    private static final Map<View, WeakReference<Object>> ADAPTERS = new WeakHashMap<>();
+    private static boolean loggedFailure;
+
+    private static final XposedInterface.Hooker REFRESH = Hooks.after(chain -> {
+        if (ModuleSettings.isHidePlayerControlsEnabled()) {
+            PlayerControlsController.onPlaybackChanged();
+        }
+    });
+
+    private EpisodePlayback() {
+    }
+
+    static synchronized void install(ClassLoader loader) {
+        BackgroundAutoNext.install(loader);
+        Class<?> adapter = HostReflection.findClassIfExists(ADAPTER, loader);
+        if (adapter != null && INSTALLED.add(adapter)) {
+            EpisodeAdFilter.install(adapter);
+            Hooks.constructors(adapter, "playback", Hooks.after(chain -> {
+                if (!chain.getArgs().isEmpty() && chain.getArg(0) instanceof View) {
+                    synchronized (ADAPTERS) {
+                        ADAPTERS.put((View) chain.getArg(0),
+                                new WeakReference<>(chain.getThisObject()));
+                    }
+                }
+            }));
+            Hooks.all(adapter, "w4", "playback", REFRESH);
+            // The host's ed5.p0.onSingleTapConfirmed calls q5 after its gesture and
+            // popup checks. Reveal before it updates the pause UI. Leave dispatch,
+            // playback and the return value entirely under the host's control.
+            Hooks.all(adapter, "q5", "playback", Hooks.before(chain -> {
+                if (ModuleSettings.isHidePlayerControlsEnabled()
+                        && Looper.myLooper() == Looper.getMainLooper()) {
+                    PlayerControlsController.onManualToggle(chain.getThisObject());
+                }
+            }));
+        }
+        Class<?> player = HostReflection.findClassIfExists("sc5.y", loader);
+        if (player != null && INSTALLED.add(player)) {
+            // W dispatches play, pause and stop for both normal and shared players.
+            Hooks.all(player, "W", "playback", Hooks.after(chain -> {
+                if (chain.getArgs().size() == 2 && chain.getArg(0) instanceof Integer) {
+                    ScreenOffPlayback.onPlayerState(chain.getThisObject(),
+                            (Integer) chain.getArg(0));
+                }
+                if (ModuleSettings.isHidePlayerControlsEnabled()) {
+                    PlayerControlsController.onPlaybackChanged();
+                }
+            }));
+        }
+    }
+
+    static Object visibleAdapter(View content) {
+        Object selected = null;
+        int largestArea = 0;
+        Rect visible = new Rect();
+        synchronized (ADAPTERS) {
+            for (Map.Entry<View, WeakReference<Object>> entry : ADAPTERS.entrySet()) {
+                View pager = entry.getKey();
+                Object adapter = entry.getValue().get();
+                if (adapter == null || pager == null || !pager.isShown()
+                        || pager.getRootView() != content.getRootView()) {
+                    continue;
+                }
+                try {
+                    // A pager also contains preloaded neighbours. Only the selected holder
+                    // can start a countdown, including during a portrait/landscape handoff.
+                    Object holder = HostReflection.callMethod(adapter, "L0");
+                    if (holder == null) {
+                        continue;
+                    }
+                    View page = (View) HostReflection.getObjectField(holder, "itemView");
+                    if (page == null || !page.isShown() || page.getRootView() != content.getRootView()
+                            || !page.getGlobalVisibleRect(visible)
+                            || page.findViewWithTag("VIDEO_VIEW_TAG") == null) {
+                        continue;
+                    }
+                    int area = visible.width() * visible.height();
+                    if (area > largestArea) {
+                        selected = adapter;
+                        largestArea = area;
+                    }
+                } catch (Throwable error) {
+                    logFailure(error);
+                }
+            }
+        }
+        return selected;
+    }
+
+    static List<Object> diagnosticAdapters(Activity activity) {
+        List<Object> found = new ArrayList<>();
+        if (activity == null || activity.getWindow() == null) {
+            return found;
+        }
+        synchronized (ADAPTERS) {
+            for (Map.Entry<View, WeakReference<Object>> entry : ADAPTERS.entrySet()) {
+                Object adapter = entry.getValue().get();
+                View pager = entry.getKey();
+                if (adapter != null && pager != null && pager.isAttachedToWindow()
+                        && pager.getRootView() == activity.getWindow().getDecorView()) {
+                    found.add(adapter);
+                }
+            }
+        }
+        return found;
+    }
+
+    // Do not create the lazy player handler when checking a stopped or preloaded page.
+    static Object initializedPlayer(Object adapter) {
+        try {
+            Object lazy = HostReflection.getObjectField(adapter, "B");
+            if (lazy != null && Boolean.TRUE.equals(HostReflection.callMethod(lazy, "isInitialized"))) {
+                return HostReflection.getObjectField(HostReflection.callMethod(lazy, "getValue"), "f");
+            }
+        } catch (Throwable ignored) {
+            // Unsupported adapter or already unbound.
+        }
+        return null;
+    }
+
+    static String playingVideoId(Object adapter) {
+        if (adapter == null) {
+            return null;
+        }
+        try {
+            // p3 returns PlayerHandlerExt.f (current), never its next/prepared player g.
+            Object player = HostReflection.callMethod(adapter, "p3");
+            if (player == null || !Boolean.TRUE.equals(HostReflection.callMethod(player, "isPlaying"))) {
+                return null;
+            }
+            String videoId = (String) HostReflection.callMethod(player, "s");
+            int position = HostReflection.getIntField(adapter, "D");
+            return videoId != null && !videoId.isEmpty()
+                    && videoId.equals(HostReflection.callMethod(adapter, "S3", position))
+                    ? videoId : null;
+        } catch (Throwable error) {
+            logFailure(error);
+            return null;
+        }
+    }
+
+    private static void logFailure(Throwable error) {
+        if (!loggedFailure) {
+            loggedFailure = true;
+            Hooks.log("[NoP] episode controls unavailable: " + error);
+        }
+    }
+}

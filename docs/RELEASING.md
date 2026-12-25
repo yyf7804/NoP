@@ -1,0 +1,59 @@
+# 发布 NoP
+
+目标仓库固定为 `yyf7804/NoP`。用户已授权后续更新同步源码和 APK；完成实现与验证后继续提交、推送和发布，无需每次重新请求许可。仓库首发 `1.0.0` 按用户要求重置远程历史，后续版本继续保留当时建立的新历史。
+
+## 发布前
+
+1. 先独立检查 `git status`，保留用户已有变更，不擅自暂存未知文件。
+2. 在 `app/build.gradle` 同时增加 `versionCode` 和稳定版 `versionName`（`X.Y.Z`）。保留包名 `dev.nop.hongguolsp` 和现有签名。自 1.2.0 起 minSdk 为 26，脚本读取 Gradle 中的正整数并与 APK 核对。
+3. 使用 JDK 17、Android SDK Platform 37.0、Build Tools 37.0.0 和仓库 Wrapper 构建。一般执行 `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。检查 APK 内的 `META-INF/xposed/` 下包含 `java_init.list`、`scope.list` 和 `module.prop`，并确认不含 `assets/xposed_init`。明确记录未完成的真机验证。
+4. 用 `aapt dump badging` 检查包名、版本和 minSdk，用 `apksigner verify --verbose --print-certs` 检查签名，并与上一版核对。
+5. 当前已验证的签名 SHA-256 为 `51dde07fd6c7eb88ecf6f194ccedeb24db4489d93e826d525e904f6692e5b478`。缺少原签名文件时停止发布，恢复既有密钥；不得生成替代密钥，也不得提交密钥或密码。
+6. 审查源码及版本说明，只暂存本次必要的源码、测试、文档和图标。不得纳入原始第三方 APK、反编译输出、SDK/JDK/Gradle 下载、缓存或签名文件。提交并正常推送至当前 NoP 仓库，保留远程历史，禁止 force push。
+
+版本说明使用 UTF-8 Markdown 文件，可放在仓库外的临时路径。说明写明此次实际变更、验证结果和已知限制；不要放入令牌、账号信息、私有路径或诊断原始内容。为符合应用内更新校验，规范化换行后的说明不得超过 4000 个字符，APK 必须非空且不超过 50 MiB。
+
+## 发布命令
+
+需要已登录的官方 GitHub CLI、Git、JDK，以及 Android Build Tools 中的 `aapt` 和 `apksigner`。脚本会自动检查 PATH、SDK 环境变量和工作区 `.build-tools`；也可指定工具路径。
+
+```powershell
+.\scripts\publish-release.ps1 `
+    -ApkPath .\app\build\outputs\apk\debug\app-debug.apk `
+    -NotesPath C:\Temp\NoP-release-notes.md `
+    -GhPath gh
+```
+
+工具不在 PATH 时，加上 `-AaptPath <aapt.exe>` 和 `-ApksignerPath <apksigner.bat>`。`JAVA_HOME` 应指向构建所用 JDK。网络代理沿用当前环境，不向仓库写入代理凭据。
+
+脚本不执行暂存、提交、推送或重新签名。它要求工作树干净、origin 指向 NoP，且 HEAD 提交已存在于 GitHub。签名与固定基线不符时会停止；`ExpectedSignerSha256` 仅用于明确批准并完成兼容性评估的签名基线迁移，不用于绕过检查。
+
+## 发布顺序与重试
+
+1. 以 HEAD 的完整提交号创建 `v<versionName>` 草稿：`gh release create --draft --target <commit> --notes-file <file>`。
+2. 上传 `NoP-<versionName>-debug.apk`、`update.json`、`SHA256SUMS.txt`。
+3. 使用 `gh release view --json assets` 核对资产名称、大小和 digest。旧版 CLI 不返回 digest 时补查 REST 资产信息；服务端仍无 digest 时下载后校验 SHA-256。
+4. 全部验证通过才执行 `gh release edit --draft=false --latest`，再复查公开状态、标签提交和资产。
+
+网络中断后可用相同源码提交、APK 和版本说明再次运行。相同的部分草稿只补缺失资产，不使用 `--clobber`。已公开版本只有在标签提交、说明、资产集合及字节内容全部一致时才跳过；否则停止并增加版本号。不得覆盖已公开 APK、更新元数据或校验文件。草稿内容不匹配时先人工审查原因，不要盲目删除或替换。
+
+## 更新元数据契约
+
+`update.json` 为 UTF-8，无 BOM，字段如下：
+
+```json
+{
+  "schemaVersion": 1,
+  "versionCode": 8,
+  "versionName": "1.1.4",
+  "minSdk": 21,
+  "apkUrl": "https://github.com/yyf7804/NoP/releases/download/v1.1.4/NoP-1.1.4-debug.apk",
+  "sha256": "<APK 的 64 位小写 SHA-256>",
+  "size": 12345,
+  "notes": "<本次版本说明 Markdown>"
+}
+```
+
+示例数字仅说明结构，真实值由脚本读取源码和 APK 生成。`SHA256SUMS.txt` 包含 APK 与 `update.json` 的 SHA-256；它不包含自身校验值。稳定版更新入口为 `https://github.com/yyf7804/NoP/releases/latest/download/update.json`。
+
+发布后在回复中提供仓库、版本 Release 和 APK 链接，说明构建/测试结果及实际验证边界。仅命令发起成功不算完成，必须确认远程可见的结果。

@@ -1,0 +1,38 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace = "dev.nop.hongguolsp"
+    compileSdk 37
+    buildToolsVersion "37.0.0"
+
+    defaultConfig {
+        applicationId "dev.nop.hongguolsp"
+        minSdk 26
+        targetSdk 28
+        versionCode 26
+        versionName "1.0.0"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    lint {
+        // This Xposed module is installed through LSPosed, not Google Play.
+        // Keep its existing target while continuing to check all runtime API usage.
+        disable "ExpiredTargetSdkVersion"
+    }
+}
+
+dependencies {
+    compileOnly "io.github.libxposed:api:102.0.0"
+    testImplementation "io.github.libxposed:api:102.0.0"
+    testImplementation "junit:junit:4.13.2"
+}

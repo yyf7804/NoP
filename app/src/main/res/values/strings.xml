@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">NoP</string>
+    <string name="module_description">红果短剧广告隐藏、剧集后台播放、横屏全屏与日志导出。可在红果应用内或 LSPosed 模块详情打开 NoP 设置。</string>
+</resources>

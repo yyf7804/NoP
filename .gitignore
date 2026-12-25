@@ -1,0 +1,22 @@
+# Local Gradle/Android build data
+.gradle/
+**/build/
+local.properties
+.build-tools/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Generated packages and signing material
+*.apk
+*.aab
+*.apksig
+*.jks
+*.keystore
+keystore.properties
+
+# OS files
+.DS_Store
+Thumbs.db
