@@ -39,7 +39,9 @@ public final class HongguoLspModule extends XposedModule {
     private static final String[][] PLAYBACK_METHODS = {
             // Intercept the episode's pause intent before it changes state or queues a pause.
             {"com.dragon.read.component.shortvideo.impl.v2.view.adapter.a", "n"},
+            {"com.dragon.read.component.shortvideo.impl.v2.view.adapter.e", "n"},
             {"com.dragon.read.component.shortvideo.impl.v2.view.adapter.f", "n"},
+            {"com.dragon.read.component.shortvideo.impl.fullscreen.d", "n"},
             {"sc5.y", "pause"},
             {"sc5.y", "stop"},
             {"com.ss.ttvideoengine.TTVideoEngine", "pause"},
@@ -202,12 +204,7 @@ public final class HongguoLspModule extends XposedModule {
 
     private static boolean isAdView(View view) {
         String className = view.getClass().getName();
-        if (className.startsWith("com.dragon.read.ad.")
-                || className.startsWith("com.dragon.read.component.audio.impl.ui.ad.")
-                || className.startsWith("com.bytedance.android.ad.sdk.impl.video.")
-                || className.startsWith("com.bytedance.android.ad.sdk.impl.advideo.ui.")
-                || className.startsWith("com.bytedance.android.ad.sdk.impl.image.")
-                || className.startsWith("com.bytedance.reader_ad.banner_ad.")) {
+        if (AdViewPolicy.isAdClassName(className)) {
             return true;
         }
 

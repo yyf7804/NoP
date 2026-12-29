@@ -7,6 +7,8 @@ import java.lang.reflect.Modifier;
 final class EpisodeAdPolicy {
     private static final String PORTRAIT =
             "com.dragon.read.component.shortvideo.impl.v2.view.adapter.f";
+    private static final String FEED =
+            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.e";
     private static final String LANDSCAPE =
             "com.dragon.read.component.shortvideo.impl.fullscreen.d";
     private static final String ONE_STOP =
@@ -20,7 +22,8 @@ final class EpisodeAdPolicy {
 
     static boolean shouldReject(String adapterClass, String modelClass) {
         // The landscape wrapper also appears in the portrait adapter on wide screens.
-        return (PORTRAIT.equals(adapterClass) || LANDSCAPE.equals(adapterClass))
+        return (PORTRAIT.equals(adapterClass) || FEED.equals(adapterClass)
+                || LANDSCAPE.equals(adapterClass))
                 && (NATURAL_CARD.equals(modelClass) || LANDSCAPE_CARD.equals(modelClass)
                 || ONE_STOP.equals(modelClass));
     }

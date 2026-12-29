@@ -17,12 +17,17 @@ import io.github.libxposed.api.XposedInterface;
 
 /** Bridge to the shared portrait/landscape episode adapter in Hongguo 7.4.7.32. */
 final class EpisodePlayback {
-    private static final String ADAPTER =
-            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.a";
+    private static final String[] ADAPTER_CLASS_NAMES = {
+            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.a",
+            // 7.4.7.32 routes the active feed/episode pager through e.
+            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.e",
+            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.f",
+            "com.dragon.read.component.shortvideo.impl.fullscreen.d"
+    };
     private static final Set<Class<?>> INSTALLED =
             Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>());
     // A pager can be bound and already playing before Activity.onResume, including on rotation.
-    private static final Map<View, WeakReference<Object>> ADAPTERS = new WeakHashMap<>();
+    private static final Map<View, WeakReference<Object>> ADAPTER_INSTANCES = new WeakHashMap<>();
     private static boolean loggedFailure;
 
     private static final XposedInterface.Hooker REFRESH = Hooks.after(chain -> {
@@ -36,27 +41,9 @@ final class EpisodePlayback {
 
     static synchronized void install(ClassLoader loader) {
         BackgroundAutoNext.install(loader);
-        Class<?> adapter = HostReflection.findClassIfExists(ADAPTER, loader);
-        if (adapter != null && INSTALLED.add(adapter)) {
-            EpisodeAdFilter.install(adapter);
-            Hooks.constructors(adapter, "playback", Hooks.after(chain -> {
-                if (!chain.getArgs().isEmpty() && chain.getArg(0) instanceof View) {
-                    synchronized (ADAPTERS) {
-                        ADAPTERS.put((View) chain.getArg(0),
-                                new WeakReference<>(chain.getThisObject()));
-                    }
-                }
-            }));
-            Hooks.all(adapter, "w4", "playback", REFRESH);
-            // The host's ed5.p0.onSingleTapConfirmed calls q5 after its gesture and
-            // popup checks. Reveal before it updates the pause UI. Leave dispatch,
-            // playback and the return value entirely under the host's control.
-            Hooks.all(adapter, "q5", "playback", Hooks.before(chain -> {
-                if (ModuleSettings.isHidePlayerControlsEnabled()
-                        && Looper.myLooper() == Looper.getMainLooper()) {
-                    PlayerControlsController.onManualToggle(chain.getThisObject());
-                }
-            }));
+        for (String adapterName : ADAPTER_CLASS_NAMES) {
+            Class<?> adapter = HostReflection.findClassIfExists(adapterName, loader);
+            installAdapter(adapter);
         }
         Class<?> player = HostReflection.findClassIfExists("sc5.y", loader);
         if (player != null && INSTALLED.add(player)) {
@@ -73,12 +60,36 @@ final class EpisodePlayback {
         }
     }
 
+    private static void installAdapter(Class<?> adapter) {
+        if (adapter != null && INSTALLED.add(adapter)) {
+            EpisodeAdFilter.install(adapter);
+            Hooks.constructors(adapter, "playback", Hooks.after(chain -> {
+                if (!chain.getArgs().isEmpty() && chain.getArg(0) instanceof View) {
+                    synchronized (ADAPTER_INSTANCES) {
+                        ADAPTER_INSTANCES.put((View) chain.getArg(0),
+                                new WeakReference<>(chain.getThisObject()));
+                    }
+                }
+            }));
+            Hooks.all(adapter, "w4", "playback", REFRESH);
+            // The host's ed5.p0.onSingleTapConfirmed calls q5 after its gesture and
+            // popup checks. Reveal before it updates the pause UI. Leave dispatch,
+            // playback and the return value entirely under the host's control.
+            Hooks.all(adapter, "q5", "playback", Hooks.before(chain -> {
+                if (ModuleSettings.isHidePlayerControlsEnabled()
+                        && Looper.myLooper() == Looper.getMainLooper()) {
+                    PlayerControlsController.onManualToggle(chain.getThisObject());
+                }
+            }));
+        }
+    }
+
     static Object visibleAdapter(View content) {
         Object selected = null;
         int largestArea = 0;
         Rect visible = new Rect();
-        synchronized (ADAPTERS) {
-            for (Map.Entry<View, WeakReference<Object>> entry : ADAPTERS.entrySet()) {
+        synchronized (ADAPTER_INSTANCES) {
+            for (Map.Entry<View, WeakReference<Object>> entry : ADAPTER_INSTANCES.entrySet()) {
                 View pager = entry.getKey();
                 Object adapter = entry.getValue().get();
                 if (adapter == null || pager == null || !pager.isShown()
@@ -116,8 +127,8 @@ final class EpisodePlayback {
         if (activity == null || activity.getWindow() == null) {
             return found;
         }
-        synchronized (ADAPTERS) {
-            for (Map.Entry<View, WeakReference<Object>> entry : ADAPTERS.entrySet()) {
+        synchronized (ADAPTER_INSTANCES) {
+            for (Map.Entry<View, WeakReference<Object>> entry : ADAPTER_INSTANCES.entrySet()) {
                 Object adapter = entry.getValue().get();
                 View pager = entry.getKey();
                 if (adapter != null && pager != null && pager.isAttachedToWindow()

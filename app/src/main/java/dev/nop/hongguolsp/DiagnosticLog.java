@@ -74,6 +74,7 @@ final class DiagnosticLog {
                 new String[] {"onAttachedToWindow", "onDetachedFromWindow"}, false);
         for (String name : new String[] {
                 "com.dragon.read.component.shortvideo.impl.v2.view.adapter.a",
+                "com.dragon.read.component.shortvideo.impl.v2.view.adapter.e",
                 "com.dragon.read.component.shortvideo.impl.v2.view.adapter.f",
                 "com.dragon.read.component.shortvideo.impl.fullscreen.d"}) {
             hook(loader, name, new String[] {"e2", "W2", "w4", "G0", "M4", "O0"}, false);

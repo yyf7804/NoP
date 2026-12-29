@@ -10,6 +10,8 @@ import static org.junit.Assert.assertTrue;
 public final class EpisodeAdPolicyTest {
     private static final String PORTRAIT =
             "com.dragon.read.component.shortvideo.impl.v2.view.adapter.f";
+    private static final String FEED =
+            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.e";
     private static final String LANDSCAPE =
             "com.dragon.read.component.shortvideo.impl.fullscreen.d";
     private static final String NATURAL_CARD =
@@ -24,6 +26,7 @@ public final class EpisodeAdPolicyTest {
     @Test
     public void rejectsNaturalCardsInBothEpisodeAdapters() {
         assertTrue(EpisodeAdPolicy.shouldReject(PORTRAIT, NATURAL_CARD));
+        assertTrue(EpisodeAdPolicy.shouldReject(FEED, NATURAL_CARD));
         assertTrue(EpisodeAdPolicy.shouldReject(LANDSCAPE, NATURAL_CARD));
     }
 
@@ -43,7 +46,7 @@ public final class EpisodeAdPolicyTest {
 
     @Test
     public void keepsEpisodeContentAndDoesNotMatchHoldersOrViews() {
-        for (String adapter : new String[] {PORTRAIT, LANDSCAPE}) {
+        for (String adapter : new String[] {PORTRAIT, FEED, LANDSCAPE}) {
             assertFalse(EpisodeAdPolicy.shouldReject(adapter, EPISODE));
             assertFalse(EpisodeAdPolicy.shouldReject(adapter, null));
             assertFalse(EpisodeAdPolicy.shouldReject(adapter, "q94.r"));
