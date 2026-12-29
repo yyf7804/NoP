@@ -97,9 +97,17 @@ public final class HongguoLspModule extends XposedModule {
         hookPlaybackStops(loader);
         NoPMenuEntry.install(loader);
         PlayerControlsController.install(loader);
+        EpisodeAudioFocus.install(loader);
     }
 
     private static void hookActivityLifecycle() {
+        // A bound episode can start in onCreate/onStart before the first onResume.
+        Hooker starting = chain -> EpisodeAudioFocus.withStartingEpisode(activityFrom(chain), chain);
+        Hooks.all(Activity.class, "performCreate", "episode-audio-focus", starting);
+        Hooks.all(Activity.class, "performStart", "episode-audio-focus", starting);
+        Hooks.all(Instrumentation.class, "callActivityOnCreate", "episode-audio-focus", starting);
+        Hooks.all(Instrumentation.class, "callActivityOnStart", "episode-audio-focus", starting);
+
         Hooker resume = chain -> {
             Activity activity = activityFrom(chain);
             if (activity == null) {
@@ -266,6 +274,21 @@ public final class HongguoLspModule extends XposedModule {
             }
             return paused;
         }
+    }
+
+    static Activity playbackEpisode() {
+        synchronized (LIFECYCLE_LOCK) {
+            if (!RESUMED_ACTIVITIES.isEmpty()) {
+                if (RESUMED_ACTIVITIES.size() != 1) {
+                    return null;
+                }
+                Activity current = RESUMED_ACTIVITIES.iterator().next();
+                return ModuleSettings.isBackgroundPlaybackEnabled() && isEpisodeActivity(current)
+                        && !current.isFinishing() && !current.isChangingConfigurations()
+                        && !current.isDestroyed() ? current : null;
+            }
+        }
+        return backgroundEpisode();
     }
 
     private static boolean shouldKeepPlayingInBackground() {

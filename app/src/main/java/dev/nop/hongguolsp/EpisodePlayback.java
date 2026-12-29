@@ -123,6 +123,10 @@ final class EpisodePlayback {
     }
 
     static List<Object> diagnosticAdapters(Activity activity) {
+        return adapters(activity, true);
+    }
+
+    private static List<Object> adapters(Activity activity, boolean requireAttached) {
         List<Object> found = new ArrayList<>();
         if (activity == null || activity.getWindow() == null) {
             return found;
@@ -131,7 +135,7 @@ final class EpisodePlayback {
             for (Map.Entry<View, WeakReference<Object>> entry : ADAPTER_INSTANCES.entrySet()) {
                 Object adapter = entry.getValue().get();
                 View pager = entry.getKey();
-                if (adapter != null && pager != null && pager.isAttachedToWindow()
+                if (adapter != null && pager != null && (!requireAttached || pager.isAttachedToWindow())
                         && pager.getRootView() == activity.getWindow().getDecorView()) {
                     found.add(adapter);
                 }
@@ -172,6 +176,35 @@ final class EpisodePlayback {
             logFailure(error);
             return null;
         }
+    }
+
+    static boolean isSelectedPlayer(Activity owner, Object candidate, boolean requireAttached) {
+        if (owner == null || candidate == null) {
+            return false;
+        }
+        int matching = 0;
+        boolean candidateSelected = false;
+        for (Object adapter : adapters(owner, requireAttached)) {
+            Object player = initializedPlayer(adapter);
+            if (player == null) {
+                continue;
+            }
+            int position = HostReflection.getIntField(adapter, "D");
+            if (position < 0) {
+                continue;
+            }
+            Object pager = HostReflection.getObjectField(adapter, "k");
+            if (AudioFocusPolicy.matchesEpisode(ModuleSettings.isBackgroundPlaybackEnabled(),
+                    true, position, (Integer) HostReflection.callMethod(pager, "getCurrentItem"),
+                    (String) HostReflection.callMethod(adapter, "S3", position),
+                    (String) HostReflection.callMethod(player, "s"),
+                    Boolean.TRUE.equals(HostReflection.callMethod(player, "p")))) {
+                matching++;
+                candidateSelected |= player == candidate;
+            }
+        }
+        // Rotation or two attached pagers must not broaden the focus policy.
+        return matching == 1 && candidateSelected;
     }
 
     private static void logFailure(Throwable error) {

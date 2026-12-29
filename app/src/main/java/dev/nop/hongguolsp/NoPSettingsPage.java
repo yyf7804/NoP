@@ -101,7 +101,8 @@ final class NoPSettingsPage {
         root.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
 
         section("播放体验");
-        Switch backgroundSwitch = addOption("后台播放", "剧集切到后台后显示播放通知，继续播放和连播，首页预览除外。",
+        Switch backgroundSwitch = addOption("后台播放",
+                "剧集切到后台后显示播放通知，继续播放和连播，首页预览除外。开启后不因提示音自动压低剧集音量，来电等中断仍照常处理。",
                 ModuleSettings.isBackgroundPlaybackEnabled());
         backgroundSwitch.setOnCheckedChangeListener((button, checked) ->
                 ModuleSettings.setBackgroundPlaybackEnabled(checked));
