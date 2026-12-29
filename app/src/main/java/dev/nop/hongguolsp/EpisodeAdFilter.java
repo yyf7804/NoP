@@ -1,9 +1,15 @@
 package dev.nop.hongguolsp;
 
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Reject the OneStop row before the pager can bind its independent Lynx player. */
 final class EpisodeAdFilter {
+    private static final Set<Method> INSTALLED_METHODS =
+            Collections.synchronizedSet(new HashSet<Method>());
+
     private EpisodeAdFilter() {
     }
 
@@ -14,6 +20,9 @@ final class EpisodeAdFilter {
         for (String name : new String[] {"H2", "P0"}) {
             try {
                 Method method = EpisodeAdPolicy.insertionMethod(adapter, name);
+                if (!INSTALLED_METHODS.add(method)) {
+                    continue;
+                }
                 Hooks.hook(method, "episode-ad", chain -> {
                     Object model = chain.getArg(chain.getArgs().size() - 1);
                     if (model == null || !EpisodeAdPolicy.shouldReject(

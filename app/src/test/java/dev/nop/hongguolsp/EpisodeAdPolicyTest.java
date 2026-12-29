@@ -82,6 +82,8 @@ public final class EpisodeAdPolicyTest {
                 EpisodeAdPolicy.insertionMethod(Adapter.class, "H2"));
         assertEquals(Adapter.class.getDeclaredMethod("P0", int.class, int.class, String.class, Object.class),
                 EpisodeAdPolicy.insertionMethod(Adapter.class, "P0"));
+        assertEquals(Adapter.class.getDeclaredMethod("H2", int.class, int.class, Object.class),
+                EpisodeAdPolicy.insertionMethod(SubAdapter.class, "H2"));
     }
 
     @Test
@@ -98,11 +100,14 @@ public final class EpisodeAdPolicyTest {
         assertThrows(NoSuchMethodException.class, () -> EpisodeAdPolicy.insertionMethod(Other.class, "P0"));
     }
 
-    private static final class Adapter {
+    private static class Adapter {
         boolean H2(int index, int priority, Object item) { return true; }
         boolean H2(int index, Object item) { return true; }
         boolean P0(int index, int priority, String key, Object item) { return true; }
         boolean P4(int index, Object item) { return true; }
+    }
+
+    private static final class SubAdapter extends Adapter {
     }
 
     private static final class Changed {

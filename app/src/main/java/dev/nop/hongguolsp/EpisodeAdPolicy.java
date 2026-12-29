@@ -29,12 +29,21 @@ final class EpisodeAdPolicy {
     }
 
     static Method insertionMethod(Class<?> adapter, String name) throws NoSuchMethodException {
-        Method method;
-        if ("H2".equals(name)) {
-            method = adapter.getDeclaredMethod(name, int.class, int.class, Object.class);
-        } else if ("P0".equals(name)) {
-            method = adapter.getDeclaredMethod(name, int.class, int.class, String.class, Object.class);
-        } else {
+        Class<?> type = adapter;
+        if (!"H2".equals(name) && !"P0".equals(name)) {
+            throw new NoSuchMethodException(name);
+        }
+        Method method = null;
+        while (type != null && method == null) {
+            try {
+                method = "H2".equals(name)
+                        ? type.getDeclaredMethod(name, int.class, int.class, Object.class)
+                        : type.getDeclaredMethod(name, int.class, int.class, String.class, Object.class);
+            } catch (NoSuchMethodException ignored) {
+                type = type.getSuperclass();
+            }
+        }
+        if (method == null) {
             throw new NoSuchMethodException(name);
         }
         if (Modifier.isStatic(method.getModifiers()) || Modifier.isAbstract(method.getModifiers())
