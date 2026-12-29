@@ -148,7 +148,7 @@ public final class BackgroundAudioModeTest {
     }
 
     @Test
-    public void hostResetIsReappliedWithoutLosingTheOriginalBaseline() {
+    public void staleReadableOptionDoesNotRepeatSetterDuringPeriodicChecks() {
         Engine engine = new Engine(0);
         Player player = new Player(false, engine);
         BackgroundAudioMode mode = new BackgroundAudioMode();
@@ -156,9 +156,11 @@ public final class BackgroundAudioModeTest {
         engine.radio = 0;
         player.U = false;
         assertTrue(mode.enable(player, true));
-        assertEquals(1, engine.radio);
-        assertEquals(2, engine.writes);
+        assertEquals(0, engine.radio);
+        assertEquals(1, engine.writes);
         assertTrue(player.U);
+        assertFalse(mode.enable(player, true));
+        assertEquals(1, engine.writes);
         mode.restore();
         assertEquals(0, engine.radio);
         assertFalse(player.U);

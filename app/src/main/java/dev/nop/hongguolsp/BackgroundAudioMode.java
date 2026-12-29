@@ -35,8 +35,13 @@ final class BackgroundAudioMode {
             originalRadio = ScreenOffPolicy.originalRadio(option, handlerRadio);
             radioApplied = false;
         }
-        if (Integer.valueOf(0).equals(option)
-                || (!Integer.valueOf(1).equals(option) && !radioApplied)) {
+        // Some TTVideoEngine builds keep reporting option 480 as 0 after the
+        // host setter succeeds. Rewriting it on each 45-second screen-off check
+        // makes the host abandon and reacquire audio focus repeatedly. An
+        // explicit host setRadioMode(false) clears radioApplied in the hook,
+        // and engine replacement resets it above, so those cases still retry.
+        if (!radioApplied && (Integer.valueOf(0).equals(option)
+                || !Integer.valueOf(1).equals(option))) {
             HostReflection.callMethod(next, "setRadioMode", true);
             radioApplied = true;
             changed = true;
