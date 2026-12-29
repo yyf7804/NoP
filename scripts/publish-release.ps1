@@ -8,7 +8,7 @@ param(
     [string]$ApksignerPath,
     [ValidateSet('Patch', 'Minor', 'Major')][string]$VersionIncrement = 'Patch',
     [ValidatePattern('^[a-fA-F0-9]{64}$')]
-    [string]$ExpectedSignerSha256 = '51dde07fd6c7eb88ecf6f194ccedeb24db4489d93e826d525e904f6692e5b478'
+    [string]$ExpectedSignerSha256 = '132af49b6ca7a7f79a589513ea973dadd68b855fa6570334f5f7feff5f7054d8'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -2,6 +2,24 @@ plugins {
     id "com.android.application"
 }
 
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.isFile()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def signingPropertiesPath = localProperties.getProperty("nop.signing.properties")
+def signingPropertiesFile = signingPropertiesPath ? rootProject.file(signingPropertiesPath) : null
+def signingProperties = new Properties()
+if (signingPropertiesFile != null && signingPropertiesFile.isFile()) {
+    signingPropertiesFile.withInputStream { signingProperties.load(it) }
+}
+def releaseSigningConfigured = signingPropertiesFile != null
+        && signingPropertiesFile.isFile()
+        && signingProperties.getProperty("storeFile")
+        && signingProperties.getProperty("storePassword")
+        && signingProperties.getProperty("keyAlias")
+        && signingProperties.getProperty("keyPassword")
+
 android {
     namespace = "dev.nop.hongguolsp"
     compileSdk 37
@@ -20,6 +38,24 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        release {
+            if (releaseSigningConfigured) {
+                storeFile new File(signingPropertiesFile.parentFile,
+                        signingProperties.getProperty("storeFile"))
+                storePassword signingProperties.getProperty("storePassword")
+                keyAlias signingProperties.getProperty("keyAlias")
+                keyPassword signingProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+
     buildFeatures {
         buildConfig = true
     }
@@ -28,6 +64,16 @@ android {
         // This Xposed module is installed through LSPosed, not Google Play.
         // Keep its existing target while continuing to check all runtime API usage.
         disable "ExpiredTargetSdkVersion"
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == "preReleaseBuild") {
+        task.doFirst {
+            if (!releaseSigningConfigured) {
+                throw new GradleException("NoP Release signing is not configured. Restore the local signing properties and keystore.")
+            }
+        }
     }
 }
 

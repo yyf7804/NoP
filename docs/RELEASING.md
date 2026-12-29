@@ -6,9 +6,10 @@
 
 1. 先独立检查 `git status`，保留用户已有变更，不擅自暂存未知文件。
 2. 在 `app/build.gradle` 同时更新 `versionCode` 和稳定版 `versionName`（`X.Y.Z`）。按用户要求，普通更新从最新已发布稳定版的补丁号加 1，`versionCode` 加 1。例如 `1.0.5` 后发布 `1.0.6`，`1.0.9` 后发布 `1.0.10`。保留包名 `dev.nop.hongguolsp` 和现有签名。当前 minSdk 为 26，脚本读取 Gradle 中的正整数并与 APK 核对。
-3. 使用 JDK 17、Android SDK Platform 37.0、Build Tools 37.0.0 和仓库 Wrapper 构建。一般执行 `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。检查 APK 内的 `META-INF/xposed/` 下包含 `java_init.list`、`scope.list` 和 `module.prop`，并确认不含 `assets/xposed_init`。明确记录未完成的真机验证。
-4. 用 `aapt dump badging` 检查包名、版本和 minSdk，用 `apksigner verify --verbose --print-certs` 检查签名，并与上一版核对。
-5. 当前已验证的签名 SHA-256 为 `51dde07fd6c7eb88ecf6f194ccedeb24db4489d93e826d525e904f6692e5b478`。缺少原签名文件时停止发布，恢复既有密钥；不得生成替代密钥，也不得提交密钥或密码。
+3. 使用 JDK 17、Android SDK Platform 37.0、Build Tools 37.0.0 和仓库 Wrapper 构建。执行 `:app:testDebugUnitTest :app:lintDebug :app:assembleRelease`，发布 APK 必须来自 `app/build/outputs/apk/release/app-release.apk`。检查 APK 内的 `META-INF/xposed/` 下包含 `java_init.list`、`scope.list` 和 `module.prop`，并确认不含 `assets/xposed_init`。明确记录未完成的真机验证。
+4. 用 `aapt dump badging` 检查包名、版本和 minSdk，用 `apksigner verify --verbose --print-certs` 检查签名指纹。
+5. 当前发布签名 SHA-256 为 `132af49b6ca7a7f79a589513ea973dadd68b855fa6570334f5f7feff5f7054d8`。Gradle 从本机忽略文件 `local.properties` 读取 `nop.signing.properties`，再加载本地签名属性。密钥保存在仓库外的 `.build-tools/signing/NoP-release.p12`，属性文件为 `NoP-release.properties`。妥善备份这两个文件，不得提交或发送密钥和密码。缺少签名配置时 Release 构建应停止。
+6. 1.0.7 开始使用新的签名证书。旧证书签名的已安装版本不能覆盖升级，用户需要先卸载旧版再安装新版。签名迁移完成后，后续版本必须继续使用当前 keystore，不得重新生成。
 6. 审查源码及版本说明，只暂存本次必要的源码、测试、文档和图标。不得纳入原始第三方 APK、反编译输出、SDK/JDK/Gradle 下载、缓存或签名文件。提交并正常推送至当前 NoP 仓库，保留远程历史，禁止 force push。
 
 版本说明使用 UTF-8 Markdown 文件，可放在仓库外的临时路径。说明写明此次实际变更、验证结果和已知限制；不要放入令牌、账号信息、私有路径或诊断原始内容。为符合应用内更新校验，规范化换行后的说明不得超过 4000 个字符，APK 必须非空且不超过 50 MiB。
@@ -19,14 +20,14 @@
 
 ```powershell
 .\scripts\publish-release.ps1 `
-    -ApkPath .\app\build\outputs\apk\debug\app-debug.apk `
+    -ApkPath .\app\build\outputs\apk\release\app-release.apk `
     -NotesPath C:\Temp\NoP-release-notes.md `
     -GhPath gh
 ```
 
 工具不在 PATH 时，加上 `-AaptPath <aapt.exe>` 和 `-ApksignerPath <apksigner.bat>`。`JAVA_HOME` 应指向构建所用 JDK。网络代理沿用当前环境，不向仓库写入代理凭据。
 
-脚本不执行暂存、提交、推送或重新签名。它要求工作树干净、origin 指向 NoP，且 HEAD 提交已存在于 GitHub。签名与固定基线不符时会停止；`ExpectedSignerSha256` 仅用于明确批准并完成兼容性评估的签名基线迁移，不用于绕过检查。
+脚本不执行暂存、提交、推送或重新签名。它要求工作树干净、origin 指向 NoP，且 HEAD 提交已存在于 GitHub。签名与固定基线不符时会停止；`ExpectedSignerSha256` 仅在明确迁移签名后更新为新证书指纹。
 
 发布脚本读取 GitHub 最新已发布稳定版标签中的 `app/build.gradle`，在创建或继续草稿以及正式发布前核对补丁号和 `versionCode` 均连续加 1。草稿和失败构建不消耗版本号。若用户明确要求升级次版本或主版本，分别指定 `-VersionIncrement Minor` 或 `-VersionIncrement Major`，脚本仅接受对应位加 1 并将后续位归零，`versionCode` 仍加 1。没有这类明确要求时保持默认的 `Patch`。
 
