@@ -5,6 +5,15 @@ final class ScreenOffPolicy {
     private ScreenOffPolicy() {
     }
 
+    static boolean allowsAudioOnly(boolean interactive, boolean pictureInPicture, boolean multiWindow) {
+        return !interactive || (!pictureInPicture && !multiWindow);
+    }
+
+    static boolean shouldHoldCpu(boolean backgroundEpisode, boolean interactive,
+            boolean selectedPlaying) {
+        return backgroundEpisode && !interactive && selectedPlaying;
+    }
+
     static boolean matches(int selected, int pager, String episodeId, String playerId,
             boolean playing, boolean inSharedPool) {
         return playing && !inSharedPool && selected >= 0 && selected == pager

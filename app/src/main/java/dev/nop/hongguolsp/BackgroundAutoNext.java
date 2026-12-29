@@ -127,6 +127,15 @@ final class BackgroundAutoNext {
             for (String method : new String[] {"o", "y", "e", "resume"}) {
                 Hooks.all(player, method, "auto-next", starting);
             }
+            // An already-playing player may replace its engine without another W(1).
+            Hooks.all(player, "U", "auto-next", Hooks.after(chain ->
+                    recheckAudio(chain.getThisObject(), false)));
+            Hooks.all(player, "setRadioMode", "auto-next", Hooks.after(chain -> {
+                // Ignore our own enable call, and leave the host's operation untouched.
+                if (chain.getArgs().size() == 1 && Boolean.FALSE.equals(chain.getArg(0))) {
+                    recheckAudio(chain.getThisObject(), true);
+                }
+            }));
             Hooks.all(player, "release", "auto-next", Hooks.before(chain -> {
                 if (Looper.myLooper() == Looper.getMainLooper() && session != null
                         && session.player.get() == chain.getThisObject()) {
@@ -136,9 +145,21 @@ final class BackgroundAutoNext {
         }
     }
 
+    private static void recheckAudio(Object player, boolean radioDisabled) {
+        if (Looper.myLooper() == Looper.getMainLooper() && session != null
+                && session.player.get() == player && session.owner.get() != null
+                && HongguoLspModule.backgroundEpisode() == session.owner.get()) {
+            if (radioDisabled) {
+                session.audio.markRadioDisabled(player);
+            }
+            ScreenOffPlayback.scheduleCheck();
+        }
+    }
+
     // No selection, layout, or adapter background flag changes for the already playing item.
-    static boolean useScreenOffAudio(Activity owner, Object adapter, Object player) {
-        if (HongguoLspModule.backgroundEpisode() != owner) {
+    static boolean useBackgroundAudio(Activity owner, Object adapter, Object player) {
+        if (HongguoLspModule.backgroundEpisode() != owner
+                || !ScreenOffPlayback.allowsAudioOnly(owner)) {
             return false;
         }
         if (session == null) {
@@ -147,14 +168,12 @@ final class BackgroundAutoNext {
                 || (session.pending != null && !session.matchesTarget(adapter, player))) {
             return false;
         }
-        if (session.player.get() != player) {
-            try {
-                session.enableAudio(adapter, player);
-            } catch (Throwable error) {
-                session.restorePlayer();
-                report(error);
-                return false;
-            }
+        try {
+            session.enableAudio(adapter, player);
+        } catch (Throwable error) {
+            session.restorePlayer();
+            report(error);
+            return false;
         }
         return true;
     }
@@ -231,7 +250,7 @@ final class BackgroundAutoNext {
                 return null;
             }
             Activity owner = HongguoLspModule.backgroundEpisode();
-            if (owner == null) {
+            if (owner == null || !ScreenOffPlayback.allowsAudioOnly(owner)) {
                 return null;
             }
             try {
@@ -267,8 +286,7 @@ final class BackgroundAutoNext {
         final WeakReference<Object> adapter;
         boolean originalBackground;
         WeakReference<Object> player = new WeakReference<>(null);
-        boolean originalWithoutSurface;
-        boolean originalRadio;
+        final BackgroundAudioMode audio = new BackgroundAudioMode();
         AutoNextPolicy pending;
         int attempts;
 
@@ -306,27 +324,15 @@ final class BackgroundAutoNext {
         void enableAudio(Object current, Object next) {
             if (player.get() != next) {
                 restorePlayer();
-                originalWithoutSurface = HostReflection.getBooleanField(next, "U");
-                Object players = HostReflection.callMethod(current, "E3");
-                Object option = null;
-                try {
-                    Object engine = HostReflection.getObjectField(next, "h");
-                    if (engine != null) {
-                        option = HostReflection.callMethod(engine, "getIntOption", 480);
-                    }
-                } catch (Throwable ignored) {
-                    // The engine may not be initialized until the upcoming start.
-                }
-                originalRadio = ScreenOffPolicy.originalRadio(option,
-                        HostReflection.getBooleanField(players, "h"));
                 player = new WeakReference<>(next);
             }
             // Z lets the play command run without waiting for Surface creation.
             // Do not change the adjacent player or the adapter's player factory.
-            HostReflection.callMethod(next, "Z", true);
-            HostReflection.callMethod(next, "setRadioMode", true);
-            DiagnosticLog.event(pending == null ? "screen-off" : "auto-next-player",
-                    "audio-only " + DiagnosticLog.identity(next));
+            Object players = HostReflection.callMethod(current, "E3");
+            if (audio.enable(next, HostReflection.getBooleanField(players, "h"))) {
+                DiagnosticLog.event(pending == null ? "screen-off" : "auto-next-player",
+                        "audio-only " + DiagnosticLog.identity(next));
+            }
         }
 
         void restorePlayer() {
@@ -335,11 +341,9 @@ final class BackgroundAutoNext {
             if (previous != null) {
                 ScreenOffPlayback.releasePlayer(previous);
                 try {
-                    HostReflection.callMethod(previous, "Z", originalWithoutSurface);
-                    HostReflection.callMethod(previous, "setRadioMode", originalRadio);
+                    audio.restore();
                     DiagnosticLog.event(pending == null ? "screen-off" : "auto-next-player",
-                            "restore " + DiagnosticLog.identity(previous)
-                            + " withoutSurface=" + originalWithoutSurface + " radio=" + originalRadio);
+                            "restore " + DiagnosticLog.identity(previous));
                 } catch (Throwable error) {
                     report(error);
                 }

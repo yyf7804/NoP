@@ -5,7 +5,7 @@
 ## 发布前
 
 1. 先独立检查 `git status`，保留用户已有变更，不擅自暂存未知文件。
-2. 在 `app/build.gradle` 同时增加 `versionCode` 和稳定版 `versionName`（`X.Y.Z`）。保留包名 `dev.nop.hongguolsp` 和现有签名。自 1.2.0 起 minSdk 为 26，脚本读取 Gradle 中的正整数并与 APK 核对。
+2. 在 `app/build.gradle` 同时更新 `versionCode` 和稳定版 `versionName`（`X.Y.Z`）。按用户要求，普通更新从最新已发布稳定版的补丁号加 1，`versionCode` 加 1。例如 `1.0.5` 后发布 `1.0.6`，`1.0.9` 后发布 `1.0.10`。保留包名 `dev.nop.hongguolsp` 和现有签名。当前 minSdk 为 26，脚本读取 Gradle 中的正整数并与 APK 核对。
 3. 使用 JDK 17、Android SDK Platform 37.0、Build Tools 37.0.0 和仓库 Wrapper 构建。一般执行 `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。检查 APK 内的 `META-INF/xposed/` 下包含 `java_init.list`、`scope.list` 和 `module.prop`，并确认不含 `assets/xposed_init`。明确记录未完成的真机验证。
 4. 用 `aapt dump badging` 检查包名、版本和 minSdk，用 `apksigner verify --verbose --print-certs` 检查签名，并与上一版核对。
 5. 当前已验证的签名 SHA-256 为 `51dde07fd6c7eb88ecf6f194ccedeb24db4489d93e826d525e904f6692e5b478`。缺少原签名文件时停止发布，恢复既有密钥；不得生成替代密钥，也不得提交密钥或密码。
@@ -28,6 +28,10 @@
 
 脚本不执行暂存、提交、推送或重新签名。它要求工作树干净、origin 指向 NoP，且 HEAD 提交已存在于 GitHub。签名与固定基线不符时会停止；`ExpectedSignerSha256` 仅用于明确批准并完成兼容性评估的签名基线迁移，不用于绕过检查。
 
+发布脚本读取 GitHub 最新已发布稳定版标签中的 `app/build.gradle`，在创建或继续草稿以及正式发布前核对补丁号和 `versionCode` 均连续加 1。草稿和失败构建不消耗版本号。若用户明确要求升级次版本或主版本，分别指定 `-VersionIncrement Minor` 或 `-VersionIncrement Major`，脚本仅接受对应位加 1 并将后续位归零，`versionCode` 仍加 1。没有这类明确要求时保持默认的 `Patch`。
+
+可运行 `./scripts/test-release-version.ps1` 执行无需联网的版本顺序和发布检查模拟测试。
+
 ## 发布顺序与重试
 
 1. 以 HEAD 的完整提交号创建 `v<versionName>` 草稿：`gh release create --draft --target <commit> --notes-file <file>`。
@@ -35,7 +39,7 @@
 3. 使用 `gh release view --json assets` 核对资产名称、大小和 digest。旧版 CLI 不返回 digest 时补查 REST 资产信息；服务端仍无 digest 时下载后校验 SHA-256。
 4. 全部验证通过才执行 `gh release edit --draft=false --latest`，再复查公开状态、标签提交和资产。
 
-网络中断后可用相同源码提交、APK 和版本说明再次运行。相同的部分草稿只补缺失资产，不使用 `--clobber`。已公开版本只有在标签提交、说明、资产集合及字节内容全部一致时才跳过；否则停止并增加版本号。不得覆盖已公开 APK、更新元数据或校验文件。草稿内容不匹配时先人工审查原因，不要盲目删除或替换。
+网络中断后可用相同源码提交、APK 和版本说明再次运行。相同的部分草稿只补缺失资产，不使用 `--clobber`。已公开版本的相同内容重试不再要求版本递增，但必须通过标签提交、说明、资产集合及字节内容全部一致的核对。核对不通过时停止，并在后续变更中使用下一个连续版本号。不得覆盖已公开 APK、更新元数据或校验文件。草稿内容不匹配时先人工审查原因，不要盲目删除或替换。
 
 ## 更新元数据契约
 
@@ -44,10 +48,10 @@
 ```json
 {
   "schemaVersion": 1,
-  "versionCode": 8,
-  "versionName": "1.1.4",
-  "minSdk": 21,
-  "apkUrl": "https://github.com/yyf7804/NoP/releases/download/v1.1.4/NoP-1.1.4-debug.apk",
+  "versionCode": 32,
+  "versionName": "1.0.6",
+  "minSdk": 26,
+  "apkUrl": "https://github.com/yyf7804/NoP/releases/download/v1.0.6/NoP-1.0.6-debug.apk",
   "sha256": "<APK 的 64 位小写 SHA-256>",
   "size": 12345,
   "notes": "<本次版本说明 Markdown>"

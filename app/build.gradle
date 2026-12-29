@@ -11,8 +11,8 @@ android {
         applicationId "dev.nop.hongguolsp"
         minSdk 26
         targetSdk 28
-        versionCode 31
-        versionName "1.0.5"
+        versionCode 32
+        versionName "1.0.6"
     }
 
     compileOptions {

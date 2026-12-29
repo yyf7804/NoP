@@ -7,6 +7,27 @@ import static org.junit.Assert.assertTrue;
 
 public final class ScreenOffPolicyTest {
     @Test
+    public void visiblePictureInPictureAndSplitScreenKeepTheirVideo() {
+        assertTrue(ScreenOffPolicy.allowsAudioOnly(true, false, false));
+        assertFalse(ScreenOffPolicy.allowsAudioOnly(true, true, false));
+        assertFalse(ScreenOffPolicy.allowsAudioOnly(true, false, true));
+        assertFalse(ScreenOffPolicy.allowsAudioOnly(true, true, true));
+        assertTrue(ScreenOffPolicy.allowsAudioOnly(false, false, false));
+        assertTrue(ScreenOffPolicy.allowsAudioOnly(false, true, false));
+        assertTrue(ScreenOffPolicy.allowsAudioOnly(false, false, true));
+        assertTrue(ScreenOffPolicy.allowsAudioOnly(false, true, true));
+    }
+
+    @Test
+    public void cpuLeaseRequiresScreenOffAndAnActuallyPlayingBackgroundEpisode() {
+        assertTrue(ScreenOffPolicy.shouldHoldCpu(true, false, true));
+        assertFalse(ScreenOffPolicy.shouldHoldCpu(true, true, true));
+        assertFalse(ScreenOffPolicy.shouldHoldCpu(false, false, true));
+        assertFalse(ScreenOffPolicy.shouldHoldCpu(true, false, false));
+        assertFalse(ScreenOffPolicy.shouldHoldCpu(false, true, false));
+    }
+
+    @Test
     public void playingSelectionIsEligibleIncludingFirstEpisode() {
         assertTrue(ScreenOffPolicy.matches(0, 0, "a", "a", true, false));
         assertTrue(ScreenOffPolicy.matches(17, 17, "b", "b", true, false));

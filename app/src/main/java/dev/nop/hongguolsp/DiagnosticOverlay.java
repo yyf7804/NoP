@@ -18,27 +18,9 @@ import java.lang.ref.WeakReference;
 final class DiagnosticOverlay {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static WeakReference<Activity> foreground = new WeakReference<>(null);
-    private static WeakReference<Activity> sampleOwner = new WeakReference<>(null);
     private static WeakReference<Activity> episodeOwner = new WeakReference<>(null);
     private static WeakReference<TextView> button = new WeakReference<>(null);
-    private static int tick;
     private static boolean episodeSession;
-    private static final Runnable SAMPLE = new Runnable() {
-        @Override
-        public void run() {
-            Activity activity = sampleOwner.get();
-            if (activity == null || activity.isDestroyed() || !episodeSession) {
-                return;
-            }
-            // Check at dispatch: the activity may have paused after this tick was queued.
-            if (foreground.get() == activity) {
-                DiagnosticLog.capture(activity, tick++ % 2 == 0);
-            } else {
-                DiagnosticLog.captureBackground(activity);
-            }
-            MAIN.postDelayed(this, 1000);
-        }
-    };
 
     private DiagnosticOverlay() {
     }
@@ -48,8 +30,10 @@ final class DiagnosticOverlay {
             MAIN.post(() -> onResumed(activity));
             return;
         }
+        boolean newlyResumed = foreground.get() != activity;
         foreground = new WeakReference<>(activity);
-        if (HongguoLspModule.isEpisodeActivity(activity)) {
+        boolean episode = HongguoLspModule.isEpisodeActivity(activity);
+        if (episode) {
             episodeSession = true;
             episodeOwner = new WeakReference<>(activity);
         } else if (activity.getClass().getName().equals(
@@ -57,24 +41,28 @@ final class DiagnosticOverlay {
                 || episodeOwner.get().isFinishing() || episodeOwner.get().isDestroyed()) {
             episodeSession = false;
         }
-        sampleOwner = new WeakReference<>(activity);
         DiagnosticLog.event("activity", "resume " + DiagnosticLog.identity(activity));
-        // The settings page can export this session even when the shortcut is hidden.
-        MAIN.removeCallbacks(SAMPLE);
-        if (episodeSession) {
-            tick = 0;
-            MAIN.post(SAMPLE);
+        // Playback hooks keep the recent-event log current without a sampling timer.
+        // Full view trees are captured only when the user exports a report.
+        if (episode && newlyResumed) {
+            DiagnosticLog.capture(activity, false);
         }
         refreshButton();
     }
 
     static void onPaused(Activity activity) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            MAIN.post(() -> onPaused(activity));
+            return;
+        }
         DiagnosticLog.event("activity", "pause/stop " + DiagnosticLog.identity(activity));
         if (foreground.get() == activity) {
             foreground.clear();
             removeButton();
+            if (episodeOwner.get() == activity) {
+                DiagnosticLog.captureBackground(activity);
+            }
         }
-        // Keep sampling the stopped episode. Its next player may wait for a Surface.
     }
 
     static void onDestroyed(Activity activity) {
@@ -83,15 +71,10 @@ final class DiagnosticOverlay {
             foreground.clear();
             removeButton();
         }
-        if (sampleOwner.get() == activity) {
-            sampleOwner.clear();
-            MAIN.removeCallbacks(SAMPLE);
-        }
         if (episodeOwner.get() == activity) {
             episodeOwner.clear();
             episodeSession = false;
             removeButton();
-            MAIN.removeCallbacks(SAMPLE);
         }
     }
 

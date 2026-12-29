@@ -13,7 +13,7 @@ import android.os.PowerManager;
 
 import java.lang.ref.WeakReference;
 
-/** Main-thread screen-off handling for a playing episode, never a request to start playback. */
+/** Main-thread background audio handling, with a bounded CPU lease only while the screen is off. */
 final class ScreenOffPlayback {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable CHECK = ScreenOffPlayback::check;
@@ -42,6 +42,7 @@ final class ScreenOffPlayback {
                 public void onReceive(Context context, Intent intent) {
                     if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                         release();
+                        scheduleCheck();
                     } else if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                         scheduleCheck();
                     }
@@ -90,8 +91,13 @@ final class ScreenOffPlayback {
     private static void check() {
         try {
             Activity owner = HongguoLspModule.backgroundEpisode();
-            if (owner == null || power == null || power.isInteractive()) {
+            if (owner == null || power == null) {
                 release();
+                return;
+            }
+            if (!allowsAudioOnly(owner)) {
+                // A paused picture-in-picture or split-screen window may still display video.
+                BackgroundAutoNext.onForeground();
                 return;
             }
             Object selectedAdapter = null;
@@ -109,9 +115,14 @@ final class ScreenOffPlayback {
                 selectedAdapter = adapter;
                 selectedPlayer = player;
             }
-            if (selectedPlayer == null || !BackgroundAutoNext.useScreenOffAudio(
+            if (selectedPlayer == null || !BackgroundAutoNext.useBackgroundAudio(
                     owner, selectedAdapter, selectedPlayer)) {
                 release();
+                return;
+            }
+            if (!ScreenOffPolicy.shouldHoldCpu(HongguoLspModule.backgroundEpisode() == owner,
+                    power.isInteractive(), isCurrent(selectedAdapter, selectedPlayer))) {
+                releaseCpu();
                 return;
             }
             if (cpu == null) {
@@ -130,6 +141,11 @@ final class ScreenOffPlayback {
             release();
             DiagnosticLog.event("screen-off", "unavailable " + error.getClass().getName());
         }
+    }
+
+    static boolean allowsAudioOnly(Activity owner) {
+        return owner != null && power != null && ScreenOffPolicy.allowsAudioOnly(
+                power.isInteractive(), owner.isInPictureInPictureMode(), owner.isInMultiWindowMode());
     }
 
     private static boolean isCurrent(Object adapter, Object player) {

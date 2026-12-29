@@ -6,6 +6,7 @@ param(
     [string]$GhPath = 'gh',
     [string]$AaptPath,
     [string]$ApksignerPath,
+    [ValidateSet('Patch', 'Minor', 'Major')][string]$VersionIncrement = 'Patch',
     [ValidatePattern('^[a-fA-F0-9]{64}$')]
     [string]$ExpectedSignerSha256 = '51dde07fd6c7eb88ecf6f194ccedeb24db4489d93e826d525e904f6692e5b478'
 )
@@ -14,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repository = 'yyf7804/NoP'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $PSScriptRoot 'release-version.ps1')
 $utf8 = [Text.UTF8Encoding]::new($false)
 if (Test-Path -LiteralPath $GhPath -PathType Leaf) {
     $GhPath = (Get-Item -LiteralPath $GhPath).FullName
@@ -106,6 +108,37 @@ function Get-Release {
         throw 'Cannot inspect release. Check GitHub authentication, repository access, and connectivity.'
     }
     return ($result.Text | ConvertFrom-Json)
+}
+
+function Confirm-ReleaseVersionSequence {
+    param([string]$VersionName, [int]$VersionCode, [string]$Increment)
+    $result = Invoke-Native $GhPath @('api', "repos/$repository/releases/latest")
+    if ($result.ExitCode -ne 0) {
+        if ($result.Text -match '(?i)HTTP 404|404 Not Found') {
+            Confirm-NoPVersionSequence -VersionName $VersionName -VersionCode $VersionCode `
+                -Increment $Increment
+            return
+        }
+        throw 'Cannot inspect the latest stable version. Check GitHub authentication and connectivity.'
+    }
+    $latest = $result.Text | ConvertFrom-Json
+    if ($latest.draft -or $latest.prerelease -or $latest.tag_name -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+)$') {
+        throw 'The latest stable release does not have a valid NoP version tag.'
+    }
+    $previousName = $Matches[1]
+    $ref = [uri]::EscapeDataString([string]$latest.tag_name)
+    $encoded = Invoke-Gh @('api', "repos/$repository/contents/app/build.gradle?ref=$ref", '--jq', '.content')
+    try {
+        $publishedGradle = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
+        $previous = Read-NoPGradleVersion $publishedGradle
+    } catch {
+        throw 'Cannot read version metadata from the latest stable source tag.'
+    }
+    if ($previous.Name -cne $previousName) {
+        throw 'The latest stable tag and its source version disagree.'
+    }
+    Confirm-NoPVersionSequence -VersionName $VersionName -VersionCode $VersionCode `
+        -PreviousVersionName $previous.Name -PreviousVersionCode $previous.Code -Increment $Increment
 }
 
 function Confirm-SourceTarget {
@@ -262,6 +295,9 @@ try {
     $files = @($stagedApk, $updateFile, $sumsFile | ForEach-Object { Get-Item -LiteralPath $_ })
 
     $release = Get-Release $tag -AllowMissing
+    if ($null -eq $release -or $release.isDraft) {
+        Confirm-ReleaseVersionSequence $versionName $versionCode $VersionIncrement
+    }
     if ($null -eq $release) {
         $null = Invoke-Gh @('release', 'create', $tag, '--repo', $repository, '--draft',
             '--target', $commit, '--title', "NoP $versionName", '--notes-file', $stagedNotes)
@@ -287,6 +323,8 @@ try {
     $release = Get-Release $tag
     Confirm-SourceTarget $release $commit $tag
     Confirm-Assets $release $files $tag $stageDirectory
+    # Recheck after asset upload in case another stable version was published meanwhile.
+    Confirm-ReleaseVersionSequence $versionName $versionCode $VersionIncrement
     $null = Invoke-Gh @('release', 'edit', $tag, '--repo', $repository,
         '--draft=false', '--prerelease=false', '--latest')
     $release = Get-Release $tag
