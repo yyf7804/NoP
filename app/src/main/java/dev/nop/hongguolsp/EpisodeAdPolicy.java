@@ -23,20 +23,23 @@ final class EpisodeAdPolicy {
     static boolean shouldReject(String adapterClass, String modelClass) {
         // The landscape wrapper also appears in the portrait adapter on wide screens.
         return (PORTRAIT.equals(adapterClass) || FEED.equals(adapterClass)
-                || LANDSCAPE.equals(adapterClass))
+                || LANDSCAPE.equals(adapterClass)
+                || "com.dragon.read.component.shortvideo.impl.v2.view.adapter.d".equals(adapterClass)
+                || "com.dragon.read.component.shortvideo.impl.fullscreen.k0".equals(adapterClass))
                 && (NATURAL_CARD.equals(modelClass) || LANDSCAPE_CARD.equals(modelClass)
                 || ONE_STOP.equals(modelClass));
     }
 
     static Method insertionMethod(Class<?> adapter, String name) throws NoSuchMethodException {
         Class<?> type = adapter;
-        if (!"H2".equals(name) && !"P0".equals(name)) {
+        boolean indexed = "H2".equals(name) || "B2".equals(name);
+        if (!indexed && !"P0".equals(name) && !"X0".equals(name)) {
             throw new NoSuchMethodException(name);
         }
         Method method = null;
         while (type != null && method == null) {
             try {
-                method = "H2".equals(name)
+                method = indexed
                         ? type.getDeclaredMethod(name, int.class, int.class, Object.class)
                         : type.getDeclaredMethod(name, int.class, int.class, String.class, Object.class);
             } catch (NoSuchMethodException ignored) {

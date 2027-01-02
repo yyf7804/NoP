@@ -4,11 +4,16 @@ import java.lang.ref.WeakReference;
 
 /** Reversible player and engine options, rechecked without repeatedly writing unchanged values. */
 final class BackgroundAudioMode {
+    private final PlaybackHost.Profile profile;
     private WeakReference<Object> player = new WeakReference<>(null);
     private WeakReference<Object> engine = new WeakReference<>(null);
     private boolean originalWithoutSurface;
     private boolean originalRadio;
     private boolean radioApplied;
+
+    BackgroundAudioMode(PlaybackHost.Profile profile) {
+        this.profile = profile;
+    }
 
     boolean enable(Object next, boolean handlerRadio) {
         if (next == null) {
@@ -16,12 +21,13 @@ final class BackgroundAudioMode {
         }
         if (player.get() != next) {
             restore();
-            originalWithoutSurface = HostReflection.getBooleanField(next, "U");
+            originalWithoutSurface = HostReflection.getBooleanField(next,
+                    profile.withoutSurface);
             player = new WeakReference<>(next);
         }
         boolean changed = false;
-        if (!HostReflection.getBooleanField(next, "U")) {
-            HostReflection.callMethod(next, "Z", true);
+        if (!HostReflection.getBooleanField(next, profile.withoutSurface)) {
+            HostReflection.callMethod(next, profile.setWithoutSurface, true);
             changed = true;
         }
         Object current = HostReflection.getObjectField(next, "h");
@@ -35,13 +41,9 @@ final class BackgroundAudioMode {
             originalRadio = ScreenOffPolicy.originalRadio(option, handlerRadio);
             radioApplied = false;
         }
-        // Some TTVideoEngine builds keep reporting option 480 as 0 after the
-        // host setter succeeds. Rewriting it on each 45-second screen-off check
-        // makes the host abandon and reacquire audio focus repeatedly. An
-        // explicit host setRadioMode(false) clears radioApplied in the hook,
-        // and engine replacement resets it above, so those cases still retry.
-        if (!radioApplied && (Integer.valueOf(0).equals(option)
-                || !Integer.valueOf(1).equals(option))) {
+        // Apply once even if the engine keeps reporting its old value. An explicit
+        // host disable or replacement engine invalidates the applied state.
+        if (!radioApplied && !Integer.valueOf(1).equals(option)) {
             HostReflection.callMethod(next, "setRadioMode", true);
             radioApplied = true;
             changed = true;
@@ -69,8 +71,8 @@ final class BackgroundAudioMode {
             return;
         }
         try {
-            if (HostReflection.getBooleanField(previous, "U") != withoutSurface) {
-                HostReflection.callMethod(previous, "Z", withoutSurface);
+            if (HostReflection.getBooleanField(previous, profile.withoutSurface) != withoutSurface) {
+                HostReflection.callMethod(previous, profile.setWithoutSurface, withoutSurface);
             }
         } finally {
             // Never restore an old engine's baseline onto an unobserved replacement.

@@ -149,16 +149,17 @@ final class ScreenOffPlayback {
     }
 
     private static boolean isCurrent(Object adapter, Object player) {
-        int selected = HostReflection.getIntField(adapter, "D");
+        PlaybackHost.Profile profile = PlaybackHost.adapter(adapter);
+        int selected = HostReflection.getIntField(adapter, profile.position);
         if (selected < 0) {
             return false;
         }
         Object pager = HostReflection.getObjectField(adapter, "k");
         return ScreenOffPolicy.matches(selected, (Integer) HostReflection.callMethod(pager, "getCurrentItem"),
-                (String) HostReflection.callMethod(adapter, "S3", selected),
-                (String) HostReflection.callMethod(player, "s"),
+                (String) HostReflection.callMethod(adapter, profile.videoId, selected),
+                (String) HostReflection.callMethod(player, profile.playerVideoId),
                 Boolean.TRUE.equals(HostReflection.callMethod(player, "isPlaying")),
-                Boolean.TRUE.equals(HostReflection.callMethod(player, "p")));
+                Boolean.TRUE.equals(HostReflection.callMethod(player, profile.shared)));
     }
 
     static boolean isPlayingEpisode(Activity owner) {
@@ -183,7 +184,7 @@ final class ScreenOffPlayback {
 
     static void releasePlayer(Object player) {
         if (active.get() == player) {
-            // A newer player's W(1) may already have queued CHECK. Releasing the
+            // A newer player's start event may already have queued CHECK. Releasing the
             // old player must leave that immediate handoff check intact.
             releaseCpu();
         }

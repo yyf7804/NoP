@@ -10,7 +10,7 @@
 4. 用 `aapt dump badging` 检查包名、版本和 minSdk，用 `apksigner verify --verbose --print-certs` 检查签名指纹。
 5. 当前发布签名 SHA-256 为 `132af49b6ca7a7f79a589513ea973dadd68b855fa6570334f5f7feff5f7054d8`。Gradle 从本机忽略文件 `local.properties` 读取 `nop.signing.properties`，再加载本地签名属性。密钥保存在仓库外的 `.build-tools/signing/NoP-release.p12`，属性文件为 `NoP-release.properties`。妥善备份这两个文件，不得提交或发送密钥和密码。缺少签名配置时 Release 构建应停止。
 6. 1.0.7 开始使用新的签名证书。旧证书签名的已安装版本不能覆盖升级，用户需要先卸载旧版再安装新版。签名迁移完成后，后续版本必须继续使用当前 keystore，不得重新生成。
-6. 审查源码及版本说明，只暂存本次必要的源码、测试、文档和图标。不得纳入原始第三方 APK、反编译输出、SDK/JDK/Gradle 下载、缓存或签名文件。提交并正常推送至当前 NoP 仓库，保留远程历史，禁止 force push。
+7. 审查源码及版本说明，只暂存本次必要的源码、测试、文档和图标。不得纳入原始第三方 APK、反编译输出、SDK/JDK/Gradle 下载、缓存或签名文件。提交并正常推送至当前 NoP 仓库，保留远程历史，禁止 force push。
 
 版本说明使用 UTF-8 Markdown 文件，可放在仓库外的临时路径。说明写明此次实际变更、验证结果和已知限制；不要放入令牌、账号信息、私有路径或诊断原始内容。为符合应用内更新校验，规范化换行后的说明不得超过 4000 个字符，APK 必须非空且不超过 50 MiB。
 
@@ -36,7 +36,7 @@
 ## 发布顺序与重试
 
 1. 以 HEAD 的完整提交号创建 `v<versionName>` 草稿：`gh release create --draft --target <commit> --notes-file <file>`。
-2. 上传 `NoP-<versionName>-debug.apk`、`update.json`、`SHA256SUMS.txt`。
+2. 从 1.0.8 起上传 `NoP-<versionName>-release.apk`、`update.json`、`SHA256SUMS.txt`。1.0.7 仍沿用历史文件名，但已使用正式签名。
 3. 使用 `gh release view --json assets` 核对资产名称、大小和 digest。旧版 CLI 不返回 digest 时补查 REST 资产信息；服务端仍无 digest 时下载后校验 SHA-256。
 4. 全部验证通过才执行 `gh release edit --draft=false --latest`，再复查公开状态、标签提交和资产。
 
@@ -49,10 +49,10 @@
 ```json
 {
   "schemaVersion": 1,
-  "versionCode": 32,
-  "versionName": "1.0.6",
+  "versionCode": 34,
+  "versionName": "1.0.8",
   "minSdk": 26,
-  "apkUrl": "https://github.com/yyf7804/NoP/releases/download/v1.0.6/NoP-1.0.6-debug.apk",
+  "apkUrl": "https://github.com/yyf7804/NoP/releases/download/v1.0.8/NoP-1.0.8-release.apk",
   "sha256": "<APK 的 64 位小写 SHA-256>",
   "size": 12345,
   "notes": "<本次版本说明 Markdown>"

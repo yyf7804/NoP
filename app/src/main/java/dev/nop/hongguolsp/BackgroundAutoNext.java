@@ -15,8 +15,6 @@ import io.github.libxposed.api.XposedInterface;
 
 /** Shares one reversible audio mode between the current episode and background transitions. */
 final class BackgroundAutoNext {
-    private static final String BASE =
-            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Set<Class<?>> HOOKED =
             Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>());
@@ -36,9 +34,8 @@ final class BackgroundAutoNext {
     }
 
     static synchronized void install(ClassLoader loader) {
-        Class<?> adapter = HostReflection.findClassIfExists(BASE + "a", loader);
         Class<?> pager = HostReflection.findClassIfExists("androidx.viewpager2.widget.ViewPager2", loader);
-        if (adapter == null || pager == null) {
+        if (pager == null) {
             return;
         }
         if (!installed) {
@@ -56,8 +53,16 @@ final class BackgroundAutoNext {
                 return chain.proceed();
             });
         }
+        for (PlaybackHost.Profile profile : PlaybackHost.available(loader)) {
+            installProfile(profile, loader);
+        }
+        installPager(pager);
+    }
+
+    private static void installProfile(PlaybackHost.Profile profile, ClassLoader loader) {
+        Class<?> adapter = HostReflection.findClass(profile.adapterClass, loader);
         if (HOOKED.add(adapter)) {
-            Hooks.all(adapter, "W2", "auto-next", new RequestHook(false));
+            Hooks.all(adapter, profile.next, "auto-next", new RequestHook(false));
             Hooks.all(adapter, "release", "auto-next", Hooks.before(chain -> {
                 if (Looper.myLooper() == Looper.getMainLooper()
                         && session != null && session.adapter.get() == chain.getThisObject()) {
@@ -65,10 +70,48 @@ final class BackgroundAutoNext {
                 }
             }));
         }
-        Class<?> deferred = HostReflection.findClassIfExists("ed5.x", loader);
-        if (deferred != null && HOOKED.add(deferred)) {
+        Class<?> deferred = HostReflection.findClassIfExists(profile.deferredClass, loader);
+        if (deferred != null && profile.supportsDeferred(deferred, adapter) && HOOKED.add(deferred)) {
             Hooks.all(deferred, "invoke", "auto-next", new RequestHook(true));
         }
+        Class<?> player = HostReflection.findClassIfExists(profile.playerClass, loader);
+        if (player != null && HOOKED.add(player)) {
+            // Ordinary start, pre-rendered item, shared player and resume all converge
+            // here after the adapter has selected its actual player (including pool hits).
+            XposedInterface.Hooker starting = Hooks.before(chain -> {
+                if (Looper.myLooper() != Looper.getMainLooper() || session == null
+                        || session.owner.get() == null
+                        || HongguoLspModule.backgroundEpisode() != session.owner.get()) {
+                    return;
+                }
+                try {
+                    session.beforeStart(chain.getThisObject());
+                } catch (Throwable error) {
+                    report(error);
+                }
+            });
+            for (String method : profile.starts) {
+                Hooks.all(player, method, "auto-next", starting);
+            }
+            // An already-playing player may replace its engine without another play event.
+            Hooks.all(player, profile.engineCreated, "auto-next", Hooks.after(chain ->
+                    recheckAudio(chain.getThisObject(), false)));
+            Hooks.all(player, "setRadioMode", "auto-next", Hooks.after(chain -> {
+                // Ignore our own enable call, and leave the host's operation untouched.
+                if (chain.getArgs().size() == 1 && Boolean.FALSE.equals(chain.getArg(0))) {
+                    recheckAudio(chain.getThisObject(), true);
+                }
+            }));
+            Hooks.all(player, "release", "auto-next", Hooks.before(chain -> {
+                if (Looper.myLooper() == Looper.getMainLooper() && session != null
+                        && session.player.get() == chain.getThisObject()) {
+                    session.restorePlayer();
+                }
+            }));
+        }
+    }
+
+    private static void installPager(Class<?> pager) {
         if (HOOKED.add(pager)) {
             Hooks.all(pager, "setCurrentItem", "auto-next", chain -> {
                 Request scope = REQUEST.get();
@@ -81,7 +124,7 @@ final class BackgroundAutoNext {
                 AutoNextPolicy prepared = null;
                 Object[] arguments = null;
                 try {
-                    // W2 has now approved this item. A smooth scroll needs window frames.
+                    // The host has now approved this item. A smooth scroll needs window frames.
                     if (session != null && session.adapter.get() != scope.adapter) {
                         onForeground();
                     }
@@ -108,41 +151,6 @@ final class BackgroundAutoNext {
                 }
             });
         }
-        Class<?> player = HostReflection.findClassIfExists("sc5.y", loader);
-        if (player != null && HOOKED.add(player)) {
-            // Ordinary start, pre-rendered item, shared player and resume all converge
-            // here after the adapter has selected its actual player (including pool hits).
-            XposedInterface.Hooker starting = Hooks.before(chain -> {
-                if (Looper.myLooper() != Looper.getMainLooper() || session == null
-                        || session.owner.get() == null
-                        || HongguoLspModule.backgroundEpisode() != session.owner.get()) {
-                    return;
-                }
-                try {
-                    session.beforeStart(chain.getThisObject());
-                } catch (Throwable error) {
-                    report(error);
-                }
-            });
-            for (String method : new String[] {"o", "y", "e", "resume"}) {
-                Hooks.all(player, method, "auto-next", starting);
-            }
-            // An already-playing player may replace its engine without another W(1).
-            Hooks.all(player, "U", "auto-next", Hooks.after(chain ->
-                    recheckAudio(chain.getThisObject(), false)));
-            Hooks.all(player, "setRadioMode", "auto-next", Hooks.after(chain -> {
-                // Ignore our own enable call, and leave the host's operation untouched.
-                if (chain.getArgs().size() == 1 && Boolean.FALSE.equals(chain.getArg(0))) {
-                    recheckAudio(chain.getThisObject(), true);
-                }
-            }));
-            Hooks.all(player, "release", "auto-next", Hooks.before(chain -> {
-                if (Looper.myLooper() == Looper.getMainLooper() && session != null
-                        && session.player.get() == chain.getThisObject()) {
-                    session.restorePlayer();
-                }
-            }));
-        }
     }
 
     private static void recheckAudio(Object player, boolean radioDisabled) {
@@ -165,7 +173,8 @@ final class BackgroundAutoNext {
         if (session == null) {
             session = new Session(owner, adapter);
         } else if (session.owner.get() != owner || session.adapter.get() != adapter
-                || (session.pending != null && !session.matchesTarget(adapter, player))) {
+                || (session.pending != null
+                        && !session.profile.matchesTarget(adapter, player, session.pending))) {
             return false;
         }
         try {
@@ -256,21 +265,15 @@ final class BackgroundAutoNext {
             try {
                 Object adapter = deferred ? HostReflection.getObjectField(chain.getThisObject(), "b")
                         : chain.getThisObject();
+                PlaybackHost.Profile profile = PlaybackHost.adapter(adapter);
                 View pager = (View) HostReflection.getObjectField(adapter, "k");
                 if (pager == null || !pager.isAttachedToWindow()
                         || pager.getRootView() != owner.getWindow().getDecorView()) {
                     return null;
                 }
-                int from = HostReflection.getIntField(adapter, "D");
                 int target = deferred ? HostReflection.getIntField(chain.getThisObject(), "e")
                         : (Integer) chain.getArg(0);
-                int count = (Integer) HostReflection.callMethod(adapter, "getItemCount");
-                if (target < 0 || target >= count || from < 0 || from >= count) {
-                    return null;
-                }
-                AutoNextPolicy policy = AutoNextPolicy.forRequest(from, target, count,
-                        (String) HostReflection.callMethod(adapter, "S3", from),
-                        (String) HostReflection.callMethod(adapter, "S3", target));
+                AutoNextPolicy policy = profile.transition(adapter, target);
                 if (policy != null) {
                     return new Request(owner, pager, adapter, policy, deferred);
                 }
@@ -284,41 +287,38 @@ final class BackgroundAutoNext {
     private static final class Session implements Runnable {
         final WeakReference<Activity> owner;
         final WeakReference<Object> adapter;
+        final PlaybackHost.Profile profile;
         boolean originalBackground;
         WeakReference<Object> player = new WeakReference<>(null);
-        final BackgroundAudioMode audio = new BackgroundAudioMode();
+        final BackgroundAudioMode audio;
         AutoNextPolicy pending;
         int attempts;
 
         Session(Activity activity, Object current) {
             owner = new WeakReference<>(activity);
             adapter = new WeakReference<>(current);
+            profile = PlaybackHost.adapter(current);
+            audio = new BackgroundAudioMode(profile);
         }
 
         void prepare(AutoNextPolicy policy) {
             restorePlayer();
-            // T1 is the adapter's own background selection flag.
+            // Preserve the adapter's own background selection flag.
             if (pending == null) {
-                originalBackground = HostReflection.getBooleanField(adapter.get(), "x2");
+                originalBackground = HostReflection.getBooleanField(adapter.get(), profile.background);
             }
             MAIN.removeCallbacks(this);
             pending = policy;
-            HostReflection.callMethod(adapter.get(), "T1", true);
+            HostReflection.callMethod(adapter.get(), profile.setBackground, true);
             attempts = 0;
             MAIN.post(this);
         }
 
         void beforeStart(Object next) {
             Object current = adapter.get();
-            if (current != null && pending != null && matchesTarget(current, next)) {
+            if (current != null && profile.matchesTarget(current, next, pending)) {
                 enableAudio(current, next);
             }
-        }
-
-        boolean matchesTarget(Object current, Object next) {
-            return HostReflection.getIntField(current, "D") == pending.target
-                    && pending.videoId.equals(HostReflection.callMethod(current, "S3", pending.target))
-                    && HostReflection.callMethod(current, "p3") == next;
         }
 
         void enableAudio(Object current, Object next) {
@@ -326,9 +326,9 @@ final class BackgroundAutoNext {
                 restorePlayer();
                 player = new WeakReference<>(next);
             }
-            // Z lets the play command run without waiting for Surface creation.
+            // Allow the play command to run without waiting for Surface creation.
             // Do not change the adjacent player or the adapter's player factory.
-            Object players = HostReflection.callMethod(current, "E3");
+            Object players = HostReflection.callMethod(current, profile.handler);
             if (audio.enable(next, HostReflection.getBooleanField(players, "h"))) {
                 DiagnosticLog.event(pending == null ? "screen-off" : "auto-next-player",
                         "audio-only " + DiagnosticLog.identity(next));
@@ -370,9 +370,9 @@ final class BackgroundAutoNext {
                     onForeground();
                     return;
                 }
-                int selected = HostReflection.getIntField(current, "D");
+                int selected = HostReflection.getIntField(current, profile.position);
                 int position = (Integer) HostReflection.callMethod(pager, "getCurrentItem");
-                String id = (String) HostReflection.callMethod(current, "S3", policy.target);
+                String id = (String) HostReflection.callMethod(current, profile.videoId, policy.target);
                 if (!policy.matches(position, selected, id)) {
                     onForeground();
                     return;
@@ -384,17 +384,18 @@ final class BackgroundAutoNext {
                     } else {
                         Hooks.log("[NoP] background auto-next layout still busy");
                         DiagnosticLog.event("auto-next", "layout busy");
+                        onForeground();
                     }
                     return;
                 }
-                // ViewPager2 normally dispatches w4 inline. Only deliver a missing selection.
+                // ViewPager2 normally dispatches selection inline. Only deliver a missing selection.
                 if (selected == policy.from) {
-                    HostReflection.callMethod(current, "w4", policy.target);
+                    HostReflection.callMethod(current, profile.selected, policy.target);
                 }
                 if (this != session || pending != policy) {
                     return;
                 }
-                if (HostReflection.getIntField(current, "D") != policy.target) {
+                if (HostReflection.getIntField(current, profile.position) != policy.target) {
                     onForeground();
                     return;
                 }
@@ -403,7 +404,7 @@ final class BackgroundAutoNext {
                 int width = list.getWidth();
                 int height = list.getHeight();
                 if (width > 0 && height > 0 && (list.isLayoutRequested()
-                        || HostReflection.callMethod(current, "L0") == null)) {
+                        || HostReflection.callMethod(current, profile.holder) == null)) {
                     list.forceLayout();
                     list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
@@ -412,19 +413,23 @@ final class BackgroundAutoNext {
                 if (this != session || pending != policy) {
                     return;
                 }
-                boolean ready = HostReflection.callMethod(current, "L0") != null;
+                boolean ready = HostReflection.callMethod(current, profile.holder) != null;
                 if (!ready && ++attempts <= 2) {
                     MAIN.postDelayed(this, 100);
                     return;
                 }
                 if (ready) {
-                    // A pre-rendered player may already be playing without another W(1).
+                    // A pre-rendered player may already be playing without another play event.
                     ScreenOffPlayback.scheduleCheck();
                 }
                 Hooks.log("[NoP] background auto-next selected " + policy.target
                         + ", holder ready=" + ready);
                 DiagnosticLog.event("auto-next", "selected=" + policy.target + " holderReady=" + ready);
+                if (!ready) {
+                    onForeground();
+                }
             } catch (Throwable error) {
+                onForeground();
                 report(error);
             }
         }
@@ -437,7 +442,7 @@ final class BackgroundAutoNext {
                 return;
             }
             try {
-                HostReflection.callMethod(current, "T1", originalBackground);
+                HostReflection.callMethod(current, profile.setBackground, originalBackground);
             } catch (Throwable error) {
                 report(error);
             }

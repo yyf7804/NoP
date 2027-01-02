@@ -25,7 +25,13 @@ final class EpisodeAudioFocus {
     }
 
     static synchronized void install(ClassLoader loader) {
-        Class<?> player = HostReflection.findClassIfExists("sc5.y", loader);
+        for (PlaybackHost.Profile profile : PlaybackHost.available(loader)) {
+            install(profile, loader);
+        }
+    }
+
+    private static void install(PlaybackHost.Profile profile, ClassLoader loader) {
+        Class<?> player = HostReflection.findClassIfExists(profile.playerClass, loader);
         if (player == null || HOOKED.contains(player)) {
             return;
         }
@@ -40,9 +46,12 @@ final class EpisodeAudioFocus {
                     }
                     try {
                         AudioFocusRequest original = (AudioFocusRequest) chain.getArg(0);
-                        Object helper = HostReflection.getObjectField(requesting, "W");
-                        // W.a is the owner player, W.c its cached request in 7.4.7.32.
+                        PlaybackHost.Profile requestingProfile = PlaybackHost.player(requesting);
+                        Object helper = HostReflection.getObjectField(requesting,
+                                requestingProfile.focusHelper);
+                        // Both verified helpers retain owner a and cached request c.
                         boolean ownsRequest = helper != null
+                                && requestingProfile.focusHelperClass.equals(helper.getClass().getName())
                                 && HostReflection.getObjectField(helper, "a") == requesting
                                 && HostReflection.getObjectField(helper, "c") == original;
                         AudioAttributes attributes = original.getAudioAttributes();
@@ -74,10 +83,10 @@ final class EpisodeAudioFocus {
                 return;
             }
         }
-        int count = Hooks.all(player, "g0", "episode-audio-focus", chain -> {
+        int count = Hooks.all(player, profile.requestFocus, "episode-audio-focus", chain -> {
             Object current = null;
             try {
-                // g0 runs before playback starts. Match selection without requiring isPlaying.
+                // Focus is requested before playback starts. Match selection without requiring isPlaying.
                 if (ModuleSettings.isBackgroundPlaybackEnabled()
                         && Looper.myLooper() == Looper.getMainLooper()) {
                     Activity starting = STARTING.get();

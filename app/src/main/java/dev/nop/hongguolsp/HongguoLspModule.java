@@ -8,7 +8,9 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -37,13 +39,6 @@ public final class HongguoLspModule extends XposedModule {
             Collections.synchronizedSet(new HashSet<String>());
 
     private static final String[][] PLAYBACK_METHODS = {
-            // Intercept the episode's pause intent before it changes state or queues a pause.
-            {"com.dragon.read.component.shortvideo.impl.v2.view.adapter.a", "n"},
-            {"com.dragon.read.component.shortvideo.impl.v2.view.adapter.e", "n"},
-            {"com.dragon.read.component.shortvideo.impl.v2.view.adapter.f", "n"},
-            {"com.dragon.read.component.shortvideo.impl.fullscreen.d", "n"},
-            {"sc5.y", "pause"},
-            {"sc5.y", "stop"},
             {"com.ss.ttvideoengine.TTVideoEngine", "pause"},
             {"com.ss.ttvideoengine.TTVideoEngine", "stop"},
             {"com.ss.ttvideoengine.MediaPlayerWrapper", "pause"},
@@ -235,7 +230,16 @@ public final class HongguoLspModule extends XposedModule {
     }
 
     private static synchronized void hookPlaybackStops(ClassLoader classLoader) {
-        for (String[] target : PLAYBACK_METHODS) {
+        List<String[]> targets = new ArrayList<>();
+        Collections.addAll(targets, PLAYBACK_METHODS);
+        for (PlaybackHost.Profile profile : PlaybackHost.available(classLoader)) {
+            for (Class<?> adapter : profile.adapters(classLoader)) {
+                targets.add(new String[] {adapter.getName(), profile.pause});
+            }
+            targets.add(new String[] {profile.playerClass, "pause"});
+            targets.add(new String[] {profile.playerClass, "stop"});
+        }
+        for (String[] target : targets) {
             Class<?> playerClass = HostReflection.findClassIfExists(target[0], classLoader);
             if (playerClass == null) {
                 continue;

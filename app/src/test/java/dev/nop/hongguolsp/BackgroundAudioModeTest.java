@@ -54,7 +54,7 @@ public final class BackgroundAudioModeTest {
     public void repeatedChecksDoNotRewriteUnchangedOptionsAndRestoreOriginalValues() {
         Engine engine = new Engine(0);
         Player player = new Player(false, engine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         assertTrue(mode.enable(player, false));
         assertTrue(player.U);
         assertEquals(1, engine.radio);
@@ -76,7 +76,7 @@ public final class BackgroundAudioModeTest {
     public void existingAudioSettingsNeedNoWrites() {
         Engine engine = new Engine(1);
         Player player = new Player(true, engine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         assertFalse(mode.enable(player, false));
         mode.restore();
         assertTrue(player.U);
@@ -89,7 +89,7 @@ public final class BackgroundAudioModeTest {
     public void engineReplacementKeepsPlayerBaselineAndCapturesReplacementBaseline() {
         Engine oldEngine = new Engine(1);
         Player player = new Player(false, oldEngine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(player, false);
         Engine replacement = new Engine(0);
         player.h = replacement;
@@ -107,7 +107,7 @@ public final class BackgroundAudioModeTest {
     public void replacementAlreadyInAudioModeIsRestoredUsingItsOwnBaseline() {
         Engine oldEngine = new Engine(0);
         Player player = new Player(false, oldEngine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(player, false);
         Engine replacement = new Engine(1);
         player.h = replacement;
@@ -121,7 +121,7 @@ public final class BackgroundAudioModeTest {
     @Test
     public void engineCreatedLaterGetsItsOwnRadioSnapshot() {
         Player player = new Player(false, null);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         assertTrue(mode.enable(player, true));
         assertTrue(player.U);
         player.h = new Engine(0);
@@ -136,7 +136,7 @@ public final class BackgroundAudioModeTest {
     public void temporarilyMissingEngineDoesNotOverwriteItsOriginalSnapshot() {
         Engine engine = new Engine(0);
         Player player = new Player(false, engine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(player, false);
         player.h = null;
         assertFalse(mode.enable(player, true));
@@ -151,7 +151,7 @@ public final class BackgroundAudioModeTest {
     public void staleReadableOptionDoesNotRepeatSetterDuringPeriodicChecks() {
         Engine engine = new Engine(0);
         Player player = new Player(false, engine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(player, false);
         engine.radio = 0;
         player.U = false;
@@ -170,7 +170,7 @@ public final class BackgroundAudioModeTest {
     public void unobservedReplacementIsNeverGivenTheOldEnginesBaseline() {
         Engine original = new Engine(0);
         Player player = new Player(false, original);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(player, false);
         Engine replacement = new Engine(1);
         player.h = replacement;
@@ -184,7 +184,7 @@ public final class BackgroundAudioModeTest {
     public void unreadableOptionIsAppliedOnceAndRestoredToHandlerDefault() {
         Engine engine = new Engine(0, false);
         Player player = new Player(false, engine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         assertTrue(mode.enable(player, false));
         assertFalse(mode.enable(player, true));
         assertEquals(1, engine.writes);
@@ -197,7 +197,7 @@ public final class BackgroundAudioModeTest {
     public void explicitHostDisableReappliesUnreadableOptionWithoutChangingItsBaseline() {
         Engine engine = new Engine(0, false);
         Player player = new Player(false, engine);
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(player, false);
         player.setRadioMode(false);
         mode.markRadioDisabled(player);
@@ -216,7 +216,7 @@ public final class BackgroundAudioModeTest {
         Engine engine = new Engine(0, false);
         Player player = new Player(false, engine);
         Player unrelated = new Player(false, new Engine(0, false));
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(player, false);
         mode.markRadioDisabled(unrelated);
         mode.markRadioDisabled(null);
@@ -231,7 +231,7 @@ public final class BackgroundAudioModeTest {
     public void switchingPlayerRestoresPreviousBeforeChangingTheNextPlayer() {
         Player first = new Player(false, new Engine(0));
         Player second = new Player(false, new Engine(0));
-        BackgroundAudioMode mode = new BackgroundAudioMode();
+        BackgroundAudioMode mode = new BackgroundAudioMode(PlaybackHost.LEGACY);
         mode.enable(first, false);
         mode.enable(second, false);
         assertFalse(first.U);

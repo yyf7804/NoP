@@ -36,6 +36,9 @@ public final class AudioFocusPolicyTest {
     @Test
     public void duckingProtectionRequiresScopedKnownEpisodeRequest() {
         assertTrue(AudioFocusPolicy.shouldPreventDucking(true, "hz4.d", 1, 1, 2));
+        assertTrue(AudioFocusPolicy.shouldPreventDucking(true, "l15.b", 1, 1, 2));
+        assertFalse(AudioFocusPolicy.shouldPreventDucking(false, "l15.b", 1, 1, 2));
+        assertFalse(AudioFocusPolicy.shouldPreventDucking(true, "l15.b", 2, 1, 2));
         assertFalse(AudioFocusPolicy.shouldPreventDucking(false, "hz4.d", 1, 1, 2));
         assertFalse(AudioFocusPolicy.shouldPreventDucking(true, null, 1, 1, 2));
         assertFalse(AudioFocusPolicy.shouldPreventDucking(true, "", 1, 1, 2));

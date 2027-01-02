@@ -58,9 +58,20 @@ final class DiagnosticLog {
             LogExport.install();
             installViewEvents();
         }
-        hook(loader, "sc5.y", new String[] {"W", "onCompletion", "onRenderStart", "onError",
-                "onBufferStart", "onBufferEnd", "pause", "stop", "release", "Z", "setRadioMode",
-                "o", "y", "e", "resume"}, true);
+        for (PlaybackHost.Profile profile : PlaybackHost.available(loader)) {
+            List<String> methods = new ArrayList<>();
+            Collections.addAll(methods, profile.state, "onCompletion", "onRenderStart", "onError",
+                    "onBufferStart", "onBufferEnd", "pause", "stop", "release",
+                    profile.setWithoutSurface, "setRadioMode");
+            Collections.addAll(methods, profile.starts);
+            hook(loader, profile.playerClass, methods.toArray(new String[0]), true);
+            String[] events = profile == PlaybackHost.LEGACY
+                    ? new String[] {"e2", profile.next, profile.selected, "G0", "M4", "O0"}
+                    : new String[] {profile.next, profile.selected};
+            for (Class<?> adapter : profile.adapters(loader)) {
+                hook(loader, adapter.getName(), events, false);
+            }
+        }
         hook(loader, "com.ss.ttvideoengine.TTVideoEngine",
                 new String[] {"play", "pause", "stop", "release"}, false);
         hook(loader, "com.bytedance.android.ad.sdk.impl.video.AdVideoViewNG",
@@ -72,13 +83,6 @@ final class DiagnosticLog {
         }
         hook(loader, "com.dragon.read.ad.onestop.shortseries.ui.ShortSeriesAdOneStopView",
                 new String[] {"onAttachedToWindow", "onDetachedFromWindow"}, false);
-        for (String name : new String[] {
-                "com.dragon.read.component.shortvideo.impl.v2.view.adapter.a",
-                "com.dragon.read.component.shortvideo.impl.v2.view.adapter.e",
-                "com.dragon.read.component.shortvideo.impl.v2.view.adapter.f",
-                "com.dragon.read.component.shortvideo.impl.fullscreen.d"}) {
-            hook(loader, name, new String[] {"e2", "W2", "w4", "G0", "M4", "O0"}, false);
-        }
     }
 
     private static void hook(ClassLoader loader, String name, String[] methods, boolean player) {
@@ -113,10 +117,10 @@ final class DiagnosticLog {
                         throw error;
                     }
                     if (player) {
-                        playerState(receiver, method);
+                        playerState(receiver, method, PlaybackHost.player(receiver));
                     } else if (name.endsWith(".AdVideoViewNG")) {
                         adPlayerState(receiver, method);
-                    } else if (name.contains(".adapter.") || name.endsWith(".fullscreen.d")) {
+                    } else if (name.contains(".adapter.") || name.contains(".fullscreen.")) {
                         adapterState(receiver, method);
                     }
                     return result;
@@ -256,17 +260,17 @@ final class DiagnosticLog {
         return state;
     }
 
-    private static void playerState(Object player, String reason) {
+    private static void playerState(Object player, String reason, PlaybackHost.Profile profile) {
         INSPECTING.set(true);
         try {
             Object task = field(player, "f");
             Object engine = field(player, "h");
             event("player", reason + " " + identity(player) + " engine=" + identity(engine)
-                    + " state=" + scalar(call(player, "d"))
+                    + " state=" + scalar(call(player, profile.getState))
                     + " playing=" + scalar(call(player, "isPlaying"))
                     + " posMs=" + scalar(call(player, "getCurrentPlaybackTime"))
                     + " durationMs=" + scalar(call(player, "getDuration"))
-                    + " withoutSurface=" + scalar(field(player, "U"))
+                    + " withoutSurface=" + scalar(field(player, profile.withoutSurface))
                     + " taskWithoutSurface=" + scalar(field(task, "i"))
                     + " pendingPlay=" + (field(task, "d") != null)
                     + " pendingResume=" + (field(task, "e") != null)
@@ -289,8 +293,9 @@ final class DiagnosticLog {
     private static void adapterState(Object adapter, String reason) {
         INSPECTING.set(true);
         try {
+            PlaybackHost.Profile profile = PlaybackHost.adapter(adapter);
             Object pager = field(adapter, "k");
-            Object position = field(adapter, "D");
+            Object position = field(adapter, profile.position);
             Object data = position instanceof Integer ? call(adapter, "getData", position) : null;
             event("adapter", reason + " " + identity(adapter) + " selected=" + scalar(position)
                     + " pager=" + scalar(call(pager, "getCurrentItem"))
@@ -298,8 +303,8 @@ final class DiagnosticLog {
                     + " player=" + identity(EpisodePlayback.initializedPlayer(adapter))
                     + " itemViewType=" + scalar(position instanceof Integer
                             ? call(adapter, "getItemViewType", position) : null)
-                    + " holder=" + identity(call(adapter, "L0"))
-                    + " background=" + scalar(field(adapter, "x2")));
+                    + " holder=" + identity(call(adapter, profile.holder))
+                    + " background=" + scalar(field(adapter, profile.background)));
         } finally {
             INSPECTING.remove();
         }
@@ -363,13 +368,14 @@ final class DiagnosticLog {
         try {
             screen(activity);
             for (Object adapter : EpisodePlayback.diagnosticAdapters(activity)) {
+                PlaybackHost.Profile profile = PlaybackHost.adapter(adapter);
                 Object player = EpisodePlayback.initializedPlayer(adapter);
                 Object task = field(player, "f");
                 event("adapter", "sample-background " + identity(adapter)
-                        + " selected=" + scalar(field(adapter, "D"))
-                        + " background=" + scalar(field(adapter, "x2"))
+                        + " selected=" + scalar(field(adapter, profile.position))
+                        + " background=" + scalar(field(adapter, profile.background))
                         + " player=" + identity(player)
-                        + " withoutSurface=" + scalar(field(player, "U"))
+                        + " withoutSurface=" + scalar(field(player, profile.withoutSurface))
                         + " taskWithoutSurface=" + scalar(field(task, "i"))
                         + " pendingPlay=" + (field(task, "d") != null)
                         + " pendingResume=" + (field(task, "e") != null));
@@ -389,11 +395,11 @@ final class DiagnosticLog {
                 adapterState(adapter, "sample-selected");
                 Object selected = EpisodePlayback.initializedPlayer(adapter);
                 if (selected != null) {
-                    playerState(selected, "selected");
+                    playerState(selected, "selected", PlaybackHost.adapter(adapter));
                 }
             }
             for (Object player : samplePlayers(PLAYERS, "isPlaying")) {
-                playerState(player, "sample");
+                playerState(player, "sample", PlaybackHost.player(player));
             }
             for (Object player : samplePlayers(AD_PLAYERS, "isVideoPlaying")) {
                 adPlayerState(player, "sample");

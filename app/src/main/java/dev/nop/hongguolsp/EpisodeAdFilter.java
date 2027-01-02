@@ -14,10 +14,11 @@ final class EpisodeAdFilter {
     }
 
     // EpisodePlayback installs once per adapter class, including after Application.attach.
-    static void install(Class<?> adapter) {
-        // H2 inserts by episode index. Orientation restoration can call P0 directly.
-        // P0 may remove an existing row before calling P4, so filtering at P4 is too late.
-        for (String name : new String[] {"H2", "P0"}) {
+    static void install(Class<?> adapter, PlaybackHost.Profile profile) {
+        // Both insertion paths can run before a page change, including on rotation.
+        String[] insertions = profile == PlaybackHost.CURRENT
+                ? new String[] {"B2", "X0"} : new String[] {"H2", "P0"};
+        for (String name : insertions) {
             try {
                 Method method = EpisodeAdPolicy.insertionMethod(adapter, name);
                 if (!INSTALLED_METHODS.add(method)) {

@@ -15,15 +15,8 @@ import java.util.WeakHashMap;
 
 import io.github.libxposed.api.XposedInterface;
 
-/** Bridge to the shared portrait/landscape episode adapter in Hongguo 7.4.7.32. */
+/** Bridge to the verified portrait and landscape episode adapters. */
 final class EpisodePlayback {
-    private static final String[] ADAPTER_CLASS_NAMES = {
-            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.a",
-            // 7.4.7.32 routes the active feed/episode pager through e.
-            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.e",
-            "com.dragon.read.component.shortvideo.impl.v2.view.adapter.f",
-            "com.dragon.read.component.shortvideo.impl.fullscreen.d"
-    };
     private static final Set<Class<?>> INSTALLED =
             Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>());
     // A pager can be bound and already playing before Activity.onResume, including on rotation.
@@ -41,14 +34,19 @@ final class EpisodePlayback {
 
     static synchronized void install(ClassLoader loader) {
         BackgroundAutoNext.install(loader);
-        for (String adapterName : ADAPTER_CLASS_NAMES) {
-            Class<?> adapter = HostReflection.findClassIfExists(adapterName, loader);
-            installAdapter(adapter);
+        for (PlaybackHost.Profile profile : PlaybackHost.available(loader)) {
+            for (Class<?> adapter : profile.adapters(loader)) {
+                installAdapter(adapter, profile);
+            }
+            Class<?> player = HostReflection.findClassIfExists(profile.playerClass, loader);
+            installPlayer(player, profile);
         }
-        Class<?> player = HostReflection.findClassIfExists("sc5.y", loader);
+    }
+
+    private static void installPlayer(Class<?> player, PlaybackHost.Profile profile) {
         if (player != null && INSTALLED.add(player)) {
-            // W dispatches play, pause and stop for both normal and shared players.
-            Hooks.all(player, "W", "playback", Hooks.after(chain -> {
+            // The state callback dispatches play, pause and stop for both normal and shared players.
+            Hooks.all(player, profile.state, "playback", Hooks.after(chain -> {
                 if (chain.getArgs().size() == 2 && chain.getArg(0) instanceof Integer) {
                     ScreenOffPlayback.onPlayerState(chain.getThisObject(),
                             (Integer) chain.getArg(0));
@@ -60,9 +58,9 @@ final class EpisodePlayback {
         }
     }
 
-    private static void installAdapter(Class<?> adapter) {
+    private static void installAdapter(Class<?> adapter, PlaybackHost.Profile profile) {
         if (adapter != null && INSTALLED.add(adapter)) {
-            EpisodeAdFilter.install(adapter);
+            EpisodeAdFilter.install(adapter, profile);
             Hooks.constructors(adapter, "playback", Hooks.after(chain -> {
                 if (!chain.getArgs().isEmpty() && chain.getArg(0) instanceof View) {
                     synchronized (ADAPTER_INSTANCES) {
@@ -71,11 +69,11 @@ final class EpisodePlayback {
                     }
                 }
             }));
-            Hooks.all(adapter, "w4", "playback", REFRESH);
-            // The host's ed5.p0.onSingleTapConfirmed calls q5 after its gesture and
+            Hooks.all(adapter, profile.selected, "playback", REFRESH);
+            // The host invokes this toggle after its gesture and
             // popup checks. Reveal before it updates the pause UI. Leave dispatch,
             // playback and the return value entirely under the host's control.
-            Hooks.all(adapter, "q5", "playback", Hooks.before(chain -> {
+            Hooks.all(adapter, profile.toggle, "playback", Hooks.before(chain -> {
                 if (ModuleSettings.isHidePlayerControlsEnabled()
                         && Looper.myLooper() == Looper.getMainLooper()) {
                     PlayerControlsController.onManualToggle(chain.getThisObject());
@@ -99,7 +97,7 @@ final class EpisodePlayback {
                 try {
                     // A pager also contains preloaded neighbours. Only the selected holder
                     // can start a countdown, including during a portrait/landscape handoff.
-                    Object holder = HostReflection.callMethod(adapter, "L0");
+                    Object holder = HostReflection.callMethod(adapter, PlaybackHost.adapter(adapter).holder);
                     if (holder == null) {
                         continue;
                     }
@@ -147,7 +145,7 @@ final class EpisodePlayback {
     // Do not create the lazy player handler when checking a stopped or preloaded page.
     static Object initializedPlayer(Object adapter) {
         try {
-            Object lazy = HostReflection.getObjectField(adapter, "B");
+            Object lazy = HostReflection.getObjectField(adapter, PlaybackHost.adapter(adapter).lazy);
             if (lazy != null && Boolean.TRUE.equals(HostReflection.callMethod(lazy, "isInitialized"))) {
                 return HostReflection.getObjectField(HostReflection.callMethod(lazy, "getValue"), "f");
             }
@@ -162,15 +160,16 @@ final class EpisodePlayback {
             return null;
         }
         try {
-            // p3 returns PlayerHandlerExt.f (current), never its next/prepared player g.
-            Object player = HostReflection.callMethod(adapter, "p3");
+            // The getter returns PlayerHandlerExt.f (current), never its next/prepared player g.
+            PlaybackHost.Profile profile = PlaybackHost.adapter(adapter);
+            Object player = HostReflection.callMethod(adapter, profile.currentPlayer);
             if (player == null || !Boolean.TRUE.equals(HostReflection.callMethod(player, "isPlaying"))) {
                 return null;
             }
-            String videoId = (String) HostReflection.callMethod(player, "s");
-            int position = HostReflection.getIntField(adapter, "D");
+            String videoId = (String) HostReflection.callMethod(player, profile.playerVideoId);
+            int position = HostReflection.getIntField(adapter, profile.position);
             return videoId != null && !videoId.isEmpty()
-                    && videoId.equals(HostReflection.callMethod(adapter, "S3", position))
+                    && videoId.equals(HostReflection.callMethod(adapter, profile.videoId, position))
                     ? videoId : null;
         } catch (Throwable error) {
             logFailure(error);
@@ -185,20 +184,21 @@ final class EpisodePlayback {
         int matching = 0;
         boolean candidateSelected = false;
         for (Object adapter : adapters(owner, requireAttached)) {
+            PlaybackHost.Profile profile = PlaybackHost.adapter(adapter);
             Object player = initializedPlayer(adapter);
             if (player == null) {
                 continue;
             }
-            int position = HostReflection.getIntField(adapter, "D");
+            int position = HostReflection.getIntField(adapter, profile.position);
             if (position < 0) {
                 continue;
             }
             Object pager = HostReflection.getObjectField(adapter, "k");
             if (AudioFocusPolicy.matchesEpisode(ModuleSettings.isBackgroundPlaybackEnabled(),
                     true, position, (Integer) HostReflection.callMethod(pager, "getCurrentItem"),
-                    (String) HostReflection.callMethod(adapter, "S3", position),
-                    (String) HostReflection.callMethod(player, "s"),
-                    Boolean.TRUE.equals(HostReflection.callMethod(player, "p")))) {
+                    (String) HostReflection.callMethod(adapter, profile.videoId, position),
+                    (String) HostReflection.callMethod(player, profile.playerVideoId),
+                    Boolean.TRUE.equals(HostReflection.callMethod(player, profile.shared)))) {
                 matching++;
                 candidateSelected |= player == candidate;
             }

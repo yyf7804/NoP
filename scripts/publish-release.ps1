@@ -238,7 +238,8 @@ if ($gradle -notmatch '(?m)^\s*minSdk\s+(\d+)\s*$') { throw 'Cannot read minSdk.
 $minSdk = [int]$Matches[1]
 if ($minSdk -le 0) { throw 'minSdk must be a positive integer.' }
 $tag = "v$versionName"
-$assetName = "NoP-$versionName-debug.apk"
+# Keep the exact asset names of published versions on an identical retry.
+$assetName = if ($versionCode -le 33) { "NoP-$versionName-debug.apk" } else { "NoP-$versionName-release.apk" }
 $apk = Get-Item -LiteralPath $ApkPath -ErrorAction Stop
 if ($apk.PSIsContainer -or $apk.Extension -ne '.apk') { throw 'ApkPath must name an APK file.' }
 if ($apk.Length -le 0 -or $apk.Length -gt (50L * 1024 * 1024)) {
